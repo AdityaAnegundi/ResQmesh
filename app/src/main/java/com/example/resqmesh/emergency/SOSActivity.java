@@ -1,4 +1,3 @@
-
 package com.example.resqmesh.emergency;
 
 import android.Manifest;
@@ -6,54 +5,79 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.os.Bundle;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.EditText;
-import android.widget.RadioGroup;
-import android.widget.RadioButton;
-import com.example.resqmesh.ui.SlideToArmView;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
-import androidx.work.Data;
 
 import com.example.resqmesh.LoginActivity;
 import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
+import com.example.resqmesh.ui.SignalWaveformView;
+import com.example.resqmesh.ui.SosCircleTriggerView;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 import com.google.android.gms.tasks.CancellationTokenSource;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public class SOSActivity extends AppCompatActivity {
 
+    public static final String EXTRA_CATEGORY = "extra_emergency_category";
     private static final int LOCATION_PERMISSION_REQUEST = 1001;
 
-    private RadioGroup rgEmergencyType;
+    private ChipGroup cgEmergencyType;
     private EditText etEmergencyMessage;
-    private SlideToArmView btnSendSOS;
-    private Button btnCancelSOS;
+    private SosCircleTriggerView btnSosCircleTrigger;
+    private TextView tvSosTimer;
     private TextView tvLocationStatus;
+    private TextView tvTriggerHint;
+    private SignalWaveformView waveformSos;
 
     private EmergencyRepository repository;
     private FusedLocationProviderClient fusedLocationClient;
     private FirebaseAuth auth;
+    private CancellationTokenSource locationCancellationToken;
 
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private long activeStartMs = 0L;
     private boolean isSubmitting = false;
+    private boolean isCancelledByUser = false;
+
+    private final Runnable timerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isSubmitting) {
+                return;
+            }
+            long elapsedSec = Math.max(0L, (System.currentTimeMillis() - activeStartMs) / 1000L);
+            long mins = elapsedSec / 60L;
+            long secs = elapsedSec % 60L;
+            tvSosTimer.setText(String.format(Locale.US, "%02d:%02d", mins, secs));
+            timerHandler.postDelayed(this, 250L);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -75,38 +99,85 @@ public class SOSActivity extends AppCompatActivity {
         fusedLocationClient =
                 LocationServices.getFusedLocationProviderClient(this);
 
-        rgEmergencyType = findViewById(R.id.rgEmergencyType);
+        ImageButton btnSosBack = findViewById(R.id.btnSosBack);
+        cgEmergencyType = findViewById(R.id.cgEmergencyType);
         etEmergencyMessage = findViewById(R.id.etEmergencyMessage);
-        btnSendSOS = findViewById(R.id.btnSendSOS);
-        btnCancelSOS = findViewById(R.id.btnCancelSOS);
+        btnSosCircleTrigger = findViewById(R.id.btnSosCircleTrigger);
+        tvSosTimer = findViewById(R.id.tvSosTimer);
         tvLocationStatus = findViewById(R.id.tvLocationStatus);
+        tvTriggerHint = findViewById(R.id.tvTriggerHint);
+        waveformSos = findViewById(R.id.waveformSos);
 
-        btnSendSOS.setOnArmListener(() -> confirmSOS());
+        waveformSos.setCompactMode(false);
+        waveformSos.setActive(true);
 
-        btnCancelSOS.setOnClickListener(v -> finish());
+        applyPreselectedCategory(getIntent());
+
+        btnSosBack.setOnClickListener(v -> finish());
+        btnSosCircleTrigger.setOnClickListener(v -> toggleSosDispatch());
     }
 
-    private void confirmSOS() {
-
-        if (isSubmitting) {
+    private void applyPreselectedCategory(Intent intent) {
+        if (intent == null) {
             return;
         }
+        String category = intent.getStringExtra(EXTRA_CATEGORY);
+        if (category == null) {
+            return;
+        }
+        switch (category) {
+            case "Medical":
+                cgEmergencyType.check(R.id.chipMedical);
+                break;
+            case "Accident":
+                cgEmergencyType.check(R.id.chipAccident);
+                break;
+            case "Fire":
+                cgEmergencyType.check(R.id.chipFire);
+                break;
+            case "Harassment":
+                cgEmergencyType.check(R.id.chipHarassment);
+                break;
+            case "Other":
+                cgEmergencyType.check(R.id.chipOther);
+                break;
+            default:
+                break;
+        }
+    }
 
-        new AlertDialog.Builder(this)
-                .setTitle("Confirm Emergency SOS")
-                .setMessage("Do you want to create an emergency record?")
-                .setNegativeButton("Cancel", (dialog, which) ->
-                        dialog.dismiss())
-                .setPositiveButton("SEND SOS", (dialog, which) ->
-                        requestLocation())
-                .show();
+    private void toggleSosDispatch() {
+        if (isSubmitting) {
+            cancelActiveDispatch();
+        } else {
+            requestLocation();
+        }
+    }
+
+    private void cancelActiveDispatch() {
+        isCancelledByUser = true;
+        isSubmitting = false;
+        if (locationCancellationToken != null) {
+            locationCancellationToken.cancel();
+        }
+        timerHandler.removeCallbacks(timerRunnable);
+        btnSosCircleTrigger.setActive(false);
+        waveformSos.setEmergencyColor(false);
+        tvSosTimer.setText("READY");
+        tvLocationStatus.setText("GPS: DISPATCH CANCELLED");
+        tvTriggerHint.setText("Tap once to send Emergency SOS");
     }
 
     private void requestLocation() {
-
+        isCancelledByUser = false;
         isSubmitting = true;
-        btnSendSOS.setEnabled(false);
-        btnSendSOS.setText("PROCESSING...");
+        activeStartMs = System.currentTimeMillis();
+        timerHandler.removeCallbacks(timerRunnable);
+        timerHandler.post(timerRunnable);
+
+        btnSosCircleTrigger.setActive(true);
+        waveformSos.setEmergencyColor(true);
+        tvTriggerHint.setText("Dispatching SOS... Tap to cancel");
 
         boolean fine = ContextCompat.checkSelfPermission(
                 this,
@@ -121,8 +192,7 @@ public class SOSActivity extends AppCompatActivity {
         if (fine || coarse) {
             getCurrentLocation();
         } else {
-            tvLocationStatus.setText(
-                    "Requesting location permission...");
+            tvLocationStatus.setText("GPS: REQUESTING PERMISSION...");
 
             requestPermissions(
                     new String[]{
@@ -137,13 +207,16 @@ public class SOSActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(
             int requestCode,
-            String[] permissions,
-            int[] grantResults) {
+            @NonNull String[] permissions,
+            @NonNull int[] grantResults) {
 
         super.onRequestPermissionsResult(
                 requestCode, permissions, grantResults);
 
         if (requestCode == LOCATION_PERMISSION_REQUEST) {
+            if (isCancelledByUser) {
+                return;
+            }
 
             boolean granted = false;
 
@@ -157,9 +230,7 @@ public class SOSActivity extends AppCompatActivity {
             if (granted) {
                 getCurrentLocation();
             } else {
-                tvLocationStatus.setText(
-                        "Location permission denied. Saving SOS without coordinates.");
-
+                tvLocationStatus.setText("GPS: DENIED (SAVING WITHOUT COORDINATES)");
                 saveEmergency(null, null);
             }
         }
@@ -167,16 +238,21 @@ public class SOSActivity extends AppCompatActivity {
 
     private void getCurrentLocation() {
 
-        tvLocationStatus.setText("Obtaining current location...");
+        tvLocationStatus.setText("GPS: ACQUIRING HIGH-ACCURACY FIX...");
 
         try {
-            CancellationTokenSource cancellationToken =
-                    new CancellationTokenSource();
+            if (locationCancellationToken != null) {
+                locationCancellationToken.cancel();
+            }
+            locationCancellationToken = new CancellationTokenSource();
 
             fusedLocationClient.getCurrentLocation(
                     Priority.PRIORITY_HIGH_ACCURACY,
-                    cancellationToken.getToken()
+                    locationCancellationToken.getToken()
             ).addOnCompleteListener(task -> {
+                if (isFinishing() || isDestroyed() || isCancelledByUser) {
+                    return;
+                }
 
                 Location location = null;
 
@@ -185,8 +261,12 @@ public class SOSActivity extends AppCompatActivity {
                 }
 
                 if (location != null) {
-                    tvLocationStatus.setText(
-                            "Location captured successfully.");
+                    tvLocationStatus.setText(String.format(
+                            Locale.US,
+                            "GPS: %.5f, %.5f",
+                            location.getLatitude(),
+                            location.getLongitude()
+                    ));
                     saveEmergency(
                             location.getLatitude(),
                             location.getLongitude()
@@ -197,8 +277,7 @@ public class SOSActivity extends AppCompatActivity {
             });
 
         } catch (SecurityException e) {
-            tvLocationStatus.setText(
-                    "Location unavailable. Saving SOS without coordinates.");
+            tvLocationStatus.setText("GPS: UNAVAILABLE (SAVING WITHOUT COORDINATES)");
             saveEmergency(null, null);
         }
     }
@@ -208,6 +287,9 @@ public class SOSActivity extends AppCompatActivity {
         try {
             fusedLocationClient.getLastLocation()
                     .addOnCompleteListener(task -> {
+                        if (isFinishing() || isDestroyed() || isCancelledByUser) {
+                            return;
+                        }
 
                         Location location = null;
 
@@ -216,15 +298,18 @@ public class SOSActivity extends AppCompatActivity {
                         }
 
                         if (location != null) {
-                            tvLocationStatus.setText(
-                                    "Using last known device location.");
+                            tvLocationStatus.setText(String.format(
+                                    Locale.US,
+                                    "GPS: %.5f, %.5f (CACHED)",
+                                    location.getLatitude(),
+                                    location.getLongitude()
+                            ));
                             saveEmergency(
                                     location.getLatitude(),
                                     location.getLongitude()
                             );
                         } else {
-                            tvLocationStatus.setText(
-                                    "Location unavailable. Saving SOS without coordinates.");
+                            tvLocationStatus.setText("GPS: UNAVAILABLE (SAVING WITHOUT COORDINATES)");
                             saveEmergency(null, null);
                         }
                     });
@@ -235,21 +320,26 @@ public class SOSActivity extends AppCompatActivity {
     }
 
     private void saveEmergency(Double latitude, Double longitude) {
+        if (isCancelledByUser) {
+            return;
+        }
 
         FirebaseUser user = auth.getCurrentUser();
 
         if (user == null || !user.isEmailVerified()) {
             isSubmitting = false;
+            timerHandler.removeCallbacks(timerRunnable);
             openLogin();
             return;
         }
 
-        int selectedId = rgEmergencyType.getCheckedRadioButtonId();
-        RadioButton selectedButton = findViewById(selectedId);
-        String type = selectedButton != null ? selectedButton.getText().toString() : "Other";
+        int selectedId = cgEmergencyType.getCheckedChipId();
+        Chip selectedChip = findViewById(selectedId);
+        String type = selectedChip != null ? selectedChip.getText().toString() : "Other";
 
-        String message = etEmergencyMessage.getText()
-                .toString().trim();
+        String message = etEmergencyMessage.getText() != null
+                ? etEmergencyMessage.getText().toString().trim()
+                : "";
 
         if (message.isEmpty()) {
             message = "Emergency assistance requested.";
@@ -269,22 +359,34 @@ public class SOSActivity extends AppCompatActivity {
         );
 
         tvLocationStatus.setText(
-                "Saving emergency securely on this device...");
+                latitude != null && longitude != null
+                        ? String.format(Locale.US, "GPS: %.5f, %.5f • SAVING...", latitude, longitude)
+                        : "SAVING EMERGENCY LOCALLY..."
+        );
 
         repository.insertEmergency(emergency,
                 new EmergencyRepository.Callback<Void>() {
 
                     @Override
                     public void onSuccess(Void result) {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
 
                         scheduleSynchronization(user.getUid());
 
                         isSubmitting = false;
-                        btnSendSOS.setEnabled(true);
-                        btnSendSOS.setText("SLIDE TO ARM");
+                        timerHandler.removeCallbacks(timerRunnable);
+                        btnSosCircleTrigger.setActive(false);
+                        waveformSos.setEmergencyColor(false);
 
+                        tvSosTimer.setText("SENT");
+                        tvTriggerHint.setText("Saved locally • Cloud sync queued");
                         tvLocationStatus.setText(
-                                "Emergency saved locally. Cloud synchronization has been queued.");
+                                latitude != null && longitude != null
+                                        ? String.format(Locale.US, "GPS LOCKED: %.5f, %.5f", latitude, longitude)
+                                        : "EMERGENCY RECORDED OFFLINE"
+                        );
 
                         Toast.makeText(
                                 SOSActivity.this,
@@ -304,10 +406,16 @@ public class SOSActivity extends AppCompatActivity {
 
                     @Override
                     public void onError(Exception error) {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
 
                         isSubmitting = false;
-                        btnSendSOS.setEnabled(true);
-                        btnSendSOS.setText("SLIDE TO ARM");
+                        timerHandler.removeCallbacks(timerRunnable);
+                        btnSosCircleTrigger.setActive(false);
+                        waveformSos.setEmergencyColor(false);
+                        tvSosTimer.setText("READY");
+                        tvTriggerHint.setText("Tap once to retry Emergency SOS");
 
                         Toast.makeText(
                                 SOSActivity.this,
@@ -345,6 +453,15 @@ public class SOSActivity extends AppCompatActivity {
                 ExistingWorkPolicy.REPLACE,
                 syncRequest
         );
+    }
+
+    @Override
+    protected void onDestroy() {
+        timerHandler.removeCallbacksAndMessages(null);
+        if (locationCancellationToken != null) {
+            locationCancellationToken.cancel();
+        }
+        super.onDestroy();
     }
 
     private void openLogin() {

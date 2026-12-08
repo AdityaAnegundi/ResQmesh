@@ -1,81 +1,218 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/obsidian_abyss"
-    android:padding="20dp">
+    android:background="@drawable/bg_bordeaux_canvas"
+    android:orientation="vertical">
 
-    <TextView
+    <!-- Top Bar: Circular Smoked-Bordeaux Back Button + Centered "Emergency Log" -->
+    <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="BLACK-BOX FLIGHT RECORDER"
-        android:textColor="@color/text_primary"
-        android:textSize="24sp"
-        android:textStyle="bold" />
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="ENCRYPTED INCIDENT LOG"
-        android:textColor="@color/cyber_cyan"
-        android:textSize="10sp"
-        android:fontFamily="monospace" />
+        <ImageButton
+            android:id="@+id/btnHistoryBack"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:background="@drawable/bg_circle_icon_btn"
+            android:contentDescription="Back"
+            android:padding="11dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_ivory" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
-        android:text="EMERGENCY ARCHIVE"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp"
-        android:fontFamily="monospace"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/tvHistoryCount"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="INITIALIZING DECRYPTION..."
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp"
-        android:fontFamily="monospace" />
-
-    <TextView
-        android:id="@+id/tvEmptyHistory"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
-        android:gravity="center"
-        android:text="NO INCIDENTS RECORDED."
-        android:textColor="@color/text_hint"
-        android:textSize="14sp"
-        android:fontFamily="monospace"
-        android:visibility="gone" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:text="Emergency Log"
+            android:textColor="@color/text_ivory"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </RelativeLayout>
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="16dp">
+        android:fillViewport="true">
 
         <LinearLayout
-            android:id="@+id/historyContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="TOTAL RECORDED ALERTS"
+                android:textColor="@color/text_taupe"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvHistoryCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="sans-serif-light"
+                android:text="0"
+                android:textColor="@color/text_ivory"
+                android:textSize="44sp" />
+
+            <!-- Smoked Bordeaux Card Containing SignalBarsView -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card_bordeaux_24"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Signal &amp; Incident Activity"
+                    android:textColor="@color/text_ivory"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <com.example.resqmesh.ui.SignalBarsView
+                    android:id="@+id/signalBarsHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="76dp"
+                    android:layout_marginTop="12dp" />
+            </LinearLayout>
+
+            <!-- Two Side-by-Side Smoked Bordeaux Metric Cards -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_card_bordeaux_24"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Active Alerts"
+                        android:textColor="@color/text_taupe"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/tvActiveCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="0"
+                        android:textColor="@color/accent_ruby"
+                        android:textSize="26sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_card_bordeaux_24"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sync Status"
+                        android:textColor="@color/text_taupe"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/tvSyncSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="All Synced"
+                        android:textColor="@color/accent_success"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="10dp"
+                android:text="ALERT TIMELINE"
+                android:textColor="@color/text_taupe"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/tvEmptyHistoryCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card_bordeaux_24"
+                android:orientation="vertical"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvEmptyHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="No emergency incidents recorded yet."
+                    android:textColor="@color/text_taupe"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/historyContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+        </LinearLayout>
     </ScrollView>
 
-    <Button
-        android:id="@+id/btnHistoryBack"
+    <!-- Coral-Crimson Rounded Info / Action Banner Pill at Bottom -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_marginTop="16dp"
-        android:text="RETURN TO DASHBOARD"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp"
-        android:fontFamily="monospace"
-        android:background="@drawable/bg_glass_card" />
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="18dp">
+
+        <TextView
+            android:id="@+id/bannerHistoryAction"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_pill_accent"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="Encrypted Local Storage • Tap to Return Home"
+            android:textColor="@color/text_ivory"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
 </LinearLayout>

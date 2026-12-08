@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/bordeaux_surface"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="28dp">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="18dp"
+        android:background="@drawable/bg_pill_neutral_bordeaux" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Send Emergency SOS?"
+        android:textColor="@color/text_ivory"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Choose an incident category to open SOS dispatch."
+        android:textColor="@color/text_taupe"
+        android:textSize="13sp" />
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/cgQuickSosCategory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        app:checkedChip="@+id/chipQuickMedical"
+        app:chipSpacingHorizontal="8dp"
+        app:chipSpacingVertical="6dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipQuickMedical"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Medical"
+            android:textColor="@color/chip_sos_text_selector"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_sos_bg_selector"
+            app:chipCornerRadius="20dp"
+            app:chipStrokeColor="@color/chip_sos_stroke_selector"
+            app:chipStrokeWidth="1dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipQuickAccident"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Accident"
+            android:textColor="@color/chip_sos_text_selector"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_sos_bg_selector"
+            app:chipCornerRadius="20dp"
+            app:chipStrokeColor="@color/chip_sos_stroke_selector"
+            app:chipStrokeWidth="1dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipQuickFire"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Fire"
+            android:textColor="@color/chip_sos_text_selector"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_sos_bg_selector"
+            app:chipCornerRadius="20dp"
+            app:chipStrokeColor="@color/chip_sos_stroke_selector"
+            app:chipStrokeWidth="1dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipQuickHarassment"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Harassment"
+            android:textColor="@color/chip_sos_text_selector"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_sos_bg_selector"
+            app:chipCornerRadius="20dp"
+            app:chipStrokeColor="@color/chip_sos_stroke_selector"
+            app:chipStrokeWidth="1dp" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipQuickOther"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Other"
+            android:textColor="@color/chip_sos_text_selector"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_sos_bg_selector"
+            app:chipCornerRadius="20dp"
+            app:chipStrokeColor="@color/chip_sos_stroke_selector"
+            app:chipStrokeWidth="1dp" />
+    </com.google.android.material.chip.ChipGroup>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnOpenSosScreen"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="20dp"
+        android:text="SEND SOS NOW"
+        android:textColor="@color/text_ivory"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:backgroundTint="@color/accent_ruby"
+        app:cornerRadius="999dp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCancelBottomSheet"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
+        android:text="Cancel"
+        android:textColor="@color/text_taupe"
+        android:textSize="14sp" />
+
+</LinearLayout>

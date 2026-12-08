@@ -6,14 +6,20 @@ import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.location.LocationManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.Log;
+import android.view.Gravity;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -36,6 +42,7 @@ import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
 import com.example.resqmesh.emergency.EmergencySyncWorker;
+import com.example.resqmesh.ui.SignalWaveformView;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.nearby.Nearby;
 import com.google.android.gms.nearby.connection.AdvertisingOptions;
@@ -53,6 +60,7 @@ import com.google.android.gms.nearby.connection.Payload;
 import com.google.android.gms.nearby.connection.PayloadCallback;
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
 import com.google.android.gms.nearby.connection.Strategy;
+import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
@@ -86,9 +94,19 @@ public class NearbyActivity extends AppCompatActivity {
     private TextView tvReceived;
     private LinearLayout deviceContainer;
     private Button btnSend;
-    private com.example.resqmesh.ui.SonarRadarView sonarRadar;
+    private SignalWaveformView waveformNearby;
 
-    private final Map<String, Button> discoveredDevices = new HashMap<>();
+    private static final class PeerCard {
+        final MaterialCardView card;
+        final TextView statusPill;
+
+        PeerCard(MaterialCardView card, TextView statusPill) {
+            this.card = card;
+            this.statusPill = statusPill;
+        }
+    }
+
+    private final Map<String, PeerCard> discoveredDevices = new HashMap<>();
     private final Map<String, String> endpointNames = new HashMap<>();
     private final Set<String> connectedEndpoints = new HashSet<>();
     private final Set<String> pendingOutgoingEvents = new HashSet<>();
@@ -168,6 +186,9 @@ public class NearbyActivity extends AppCompatActivity {
                             statusCode + " (" + codeName + ")");
 
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         if (endpointId.equals(connectingEndpointId)) {
                             connectingEndpointId = null;
                         }
@@ -179,10 +200,13 @@ public class NearbyActivity extends AppCompatActivity {
                             connectedEndpoints.add(endpointId);
                             updateConnectedUI();
 
-                            Button btn = discoveredDevices.get(endpointId);
-                            if (btn != null) {
-                                btn.setText(peerName + " - CONNECTED");
-                                btn.setEnabled(false);
+                            PeerCard peerCard = discoveredDevices.get(endpointId);
+                            if (peerCard != null) {
+                                peerCard.card.setEnabled(false);
+                                peerCard.card.setStrokeColor(ContextCompat.getColor(NearbyActivity.this, R.color.accent_success));
+                                peerCard.statusPill.setText("CONNECTED");
+                                peerCard.statusPill.setTextColor(ContextCompat.getColor(NearbyActivity.this, R.color.accent_success));
+                                peerCard.statusPill.setBackgroundResource(R.drawable.bg_pill_emerald_bordeaux);
                             }
 
                             tvStatus.setText("CONNECTED TO " + peerName +
@@ -207,6 +231,9 @@ public class NearbyActivity extends AppCompatActivity {
                     Log.d(TAG, "DISCONNECTED: " + endpointId);
 
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         if (endpointId.equals(connectingEndpointId)) {
                             connectingEndpointId = null;
                         }
@@ -231,25 +258,18 @@ public class NearbyActivity extends AppCompatActivity {
                     Log.d(TAG, "DEVICE FOUND: " + foundName + " / " + endpointId);
 
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         if (discoveredDevices.containsKey(endpointId)) {
                             return;
                         }
 
                         endpointNames.put(endpointId, foundName);
-                        if (sonarRadar != null) sonarRadar.addBlip();
 
-                        Button device = new Button(NearbyActivity.this);
-                        device.setText(foundName + " - CONNECT");
-                        device.setEnabled(true);
-                        device.setClickable(true);
-
-                        device.setOnClickListener(v -> {
-                            Log.d(TAG, "CONNECT BUTTON CLICKED: " + endpointId);
-                            requestConnection(endpointId);
-                        });
-
-                        discoveredDevices.put(endpointId, device);
-                        deviceContainer.addView(device);
+                        PeerCard peerCard = createPeerCard(endpointId, foundName);
+                        discoveredDevices.put(endpointId, peerCard);
+                        deviceContainer.addView(peerCard.card);
                     });
                 }
 
@@ -264,11 +284,11 @@ public class NearbyActivity extends AppCompatActivity {
                             return;
                         }
 
-                        Button device = discoveredDevices.remove(endpointId);
+                        PeerCard peerCard = discoveredDevices.remove(endpointId);
                         endpointNames.remove(endpointId);
 
-                        if (device != null) {
-                            deviceContainer.removeView(device);
+                        if (peerCard != null) {
+                            deviceContainer.removeView(peerCard.card);
                         }
                     });
                 }
@@ -328,13 +348,17 @@ public class NearbyActivity extends AppCompatActivity {
         tvStatus = findViewById(R.id.tvNearbyStatus);
         tvReceived = findViewById(R.id.tvReceivedMessage);
         deviceContainer = findViewById(R.id.deviceContainer);
-        sonarRadar = findViewById(R.id.sonarRadar);
+        waveformNearby = findViewById(R.id.waveformNearby);
+        if (waveformNearby != null) {
+            waveformNearby.setCompactMode(false);
+            waveformNearby.setActive(false);
+        }
 
         Button btnAdvertise = findViewById(R.id.btnAdvertise);
         Button btnDiscover = findViewById(R.id.btnDiscover);
         btnSend = findViewById(R.id.btnSendTestPacket);
         Button btnStop = findViewById(R.id.btnStopNearby);
-        Button btnBack = findViewById(R.id.btnNearbyBack);
+        ImageButton btnBack = findViewById(R.id.btnNearbyBack);
 
         btnAdvertise.setOnClickListener(v -> runWithPermissions(this::startAdvertising));
         btnDiscover.setOnClickListener(v -> runWithPermissions(this::startDiscovery));
@@ -481,10 +505,16 @@ public class NearbyActivity extends AppCompatActivity {
                     options
             ).addOnSuccessListener(unused -> {
                 Log.d(TAG, "ADVERTISING STARTED as " + getDeviceName());
+                if (waveformNearby != null) {
+                    waveformNearby.setActive(true);
+                }
                 tvStatus.setText("Advertising as " + getDeviceName() +
                         "\nWaiting for another phone to connect...");
             }).addOnFailureListener(error -> {
                 Log.e(TAG, "ADVERTISING ERROR", error);
+                if (waveformNearby != null) {
+                    waveformNearby.setActive(false);
+                }
                 displayApiError("Advertising", error);
             });
         }, RADIO_SETTLE_DELAY_MS);
@@ -517,9 +547,15 @@ public class NearbyActivity extends AppCompatActivity {
                     options
             ).addOnSuccessListener(unused -> {
                 Log.d(TAG, "DISCOVERY STARTED");
+                if (waveformNearby != null) {
+                    waveformNearby.setActive(true);
+                }
                 tvStatus.setText("Searching for ResQMesh devices...");
             }).addOnFailureListener(error -> {
                 Log.e(TAG, "DISCOVERY ERROR", error);
+                if (waveformNearby != null) {
+                    waveformNearby.setActive(false);
+                }
                 displayApiError("Discovery", error);
             });
         }, RADIO_SETTLE_DELAY_MS);
@@ -543,10 +579,12 @@ public class NearbyActivity extends AppCompatActivity {
         final String targetName = endpointNames.getOrDefault(endpointId, "Unknown device");
         connectingEndpointId = endpointId;
 
-        Button btn = discoveredDevices.get(endpointId);
-        if (btn != null) {
-            btn.setEnabled(false);
-            btn.setText(targetName + " - CONNECTING...");
+        PeerCard peerCard = discoveredDevices.get(endpointId);
+        if (peerCard != null) {
+            peerCard.card.setEnabled(false);
+            peerCard.statusPill.setText("CONNECTING...");
+            peerCard.statusPill.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
+            peerCard.statusPill.setBackgroundResource(R.drawable.bg_pill_amber_bordeaux);
         }
 
         tvStatus.setText("Stopping scan and connecting to " + targetName + "...");
@@ -611,13 +649,99 @@ public class NearbyActivity extends AppCompatActivity {
         });
     }
 
+    private PeerCard createPeerCard(String endpointId, String foundName) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.bordeaux_surface));
+        card.setRadius(dp(24));
+        card.setCardElevation(0f);
+        card.setStrokeColor(ContextCompat.getColor(this, R.color.bordeaux_border));
+        card.setStrokeWidth(dp(1));
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        cardParams.bottomMargin = dp(10);
+        card.setLayoutParams(cardParams);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackgroundResource(R.drawable.bg_badge_champagne);
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+        badge.setLayoutParams(badgeParams);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_radar);
+        icon.setColorFilter(ContextCompat.getColor(this, R.color.accent_champagne));
+        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(20), dp(20));
+        iconParams.gravity = Gravity.CENTER;
+        badge.addView(icon, iconParams);
+        row.addView(badge);
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+        );
+        textParams.setMarginStart(dp(12));
+        textParams.setMarginEnd(dp(8));
+        textCol.setLayoutParams(textParams);
+
+        TextView tvName = new TextView(this);
+        tvName.setText(foundName);
+        tvName.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        tvName.setTextSize(14f);
+        tvName.setTypeface(Typeface.DEFAULT_BOLD);
+        tvName.setMaxLines(1);
+        tvName.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(tvName);
+
+        TextView tvSub = new TextView(this);
+        tvSub.setText("Tap to connect over P2P mesh");
+        tvSub.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        tvSub.setTextSize(12f);
+        textCol.addView(tvSub);
+        row.addView(textCol);
+
+        TextView statusPill = new TextView(this);
+        statusPill.setText("CONNECT");
+        statusPill.setTextColor(ContextCompat.getColor(this, R.color.accent_coral));
+        statusPill.setTextSize(11f);
+        statusPill.setTypeface(Typeface.DEFAULT_BOLD);
+        statusPill.setBackgroundResource(R.drawable.bg_pill_soft_coral);
+        statusPill.setPadding(dp(12), dp(5), dp(12), dp(5));
+        row.addView(statusPill);
+
+        card.addView(row);
+        card.setOnClickListener(v -> {
+            Log.d(TAG, "CONNECT CARD CLICKED: " + endpointId);
+            requestConnection(endpointId);
+        });
+
+        return new PeerCard(card, statusPill);
+    }
+
     private void resetDeviceButton(String endpointId) {
-        Button btn = discoveredDevices.get(endpointId);
-        if (btn != null) {
-            String peerName = endpointNames.getOrDefault(endpointId, "Device");
-            btn.setText(peerName + " - CONNECT");
-            btn.setEnabled(true);
+        PeerCard peerCard = discoveredDevices.get(endpointId);
+        if (peerCard != null) {
+            peerCard.card.setEnabled(true);
+            peerCard.card.setStrokeColor(ContextCompat.getColor(this, R.color.bordeaux_border));
+            peerCard.statusPill.setText("CONNECT");
+            peerCard.statusPill.setTextColor(ContextCompat.getColor(this, R.color.accent_coral));
+            peerCard.statusPill.setBackgroundResource(R.drawable.bg_pill_soft_coral);
         }
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private void displayApiError(String operation, Exception error) {
@@ -964,6 +1088,9 @@ public class NearbyActivity extends AppCompatActivity {
         pendingOutgoingEvents.clear();
 
         deviceContainer.removeAllViews();
+        if (waveformNearby != null) {
+            waveformNearby.setActive(false);
+        }
         updateConnectedUI();
 
         tvStatus.setText("Status: Disconnected (" + localEndpointName + ")");

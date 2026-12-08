@@ -1,13 +1,81 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Base.Theme.ResQMesh" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/cyber_cyan</item>
-        <item name="colorSecondary">@color/hyper_crimson</item>
-        <item name="android:windowBackground">@color/obsidian_abyss</item>
-        <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:statusBarColor">@color/obsidian_abyss</item>
-        <item name="android:navigationBarColor">@color/obsidian_abyss</item>
+        <item name="colorPrimary">@color/accent_coral</item>
+        <item name="colorOnPrimary">@color/bordeaux_mid</item>
+        <item name="colorPrimaryContainer">@color/bordeaux_surface</item>
+        <item name="colorOnPrimaryContainer">@color/text_ivory</item>
+
+        <item name="colorSecondary">@color/accent_champagne</item>
+        <item name="colorOnSecondary">@color/bordeaux_mid</item>
+        <item name="colorSecondaryContainer">@color/accent_champagne_tint</item>
+        <item name="colorOnSecondaryContainer">@color/accent_champagne</item>
+
+        <item name="colorSurface">@color/bordeaux_surface</item>
+        <item name="colorSurfaceVariant">@color/bordeaux_recessed</item>
+        <item name="colorSurfaceContainer">@color/bordeaux_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/bordeaux_circle</item>
+        <item name="colorOnSurface">@color/text_ivory</item>
+        <item name="colorOnSurfaceVariant">@color/text_taupe</item>
+        <item name="colorOutline">@color/bordeaux_border</item>
+        <item name="colorOutlineVariant">@color/bordeaux_border_recessed</item>
+
+        <item name="android:colorBackground">@color/bordeaux_mid</item>
+        <item name="colorOnBackground">@color/text_ivory</item>
+        <item name="colorError">@color/accent_ruby</item>
+        <item name="colorOnError">@color/text_ivory</item>
+
+        <item name="android:windowBackground">@color/bordeaux_mid</item>
+        <item name="android:textColorPrimary">@color/text_ivory</item>
+        <item name="android:textColorSecondary">@color/text_taupe</item>
+        <item name="android:textColorHint">@color/text_hint_bordeaux</item>
+
+        <item name="android:statusBarColor">@color/bordeaux_bar</item>
+        <item name="android:navigationBarColor">@color/bordeaux_bar</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+
+        <item name="alertDialogTheme">@style/ThemeOverlay.ResQMesh.MaterialAlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.ResQMesh.MaterialAlertDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.ResQMesh.BottomSheetDialog</item>
     </style>
 
     <style name="Theme.ResQMesh" parent="Base.Theme.ResQMesh" />
+
+    <style name="Widget.ResQMesh.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundColor">@color/bordeaux_recessed</item>
+        <item name="boxStrokeColor">@color/bordeaux_border_recessed</item>
+        <item name="hintTextColor">@color/accent_champagne</item>
+        <item name="android:textColorHint">@color/text_taupe</item>
+        <item name="boxCornerRadiusTopStart">16dp</item>
+        <item name="boxCornerRadiusTopEnd">16dp</item>
+        <item name="boxCornerRadiusBottomStart">16dp</item>
+        <item name="boxCornerRadiusBottomEnd">16dp</item>
+    </style>
+
+    <style name="ThemeOverlay.ResQMesh.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/bordeaux_surface</item>
+        <item name="colorOnSurface">@color/text_ivory</item>
+        <item name="colorPrimary">@color/accent_champagne</item>
+        <item name="colorSecondary">@color/accent_coral</item>
+        <item name="android:background">@color/bordeaux_surface</item>
+        <item name="android:textColorPrimary">@color/text_ivory</item>
+        <item name="android:textColorSecondary">@color/text_taupe</item>
+    </style>
+
+    <style name="ThemeOverlay.ResQMesh.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.ResQMesh.BottomSheet</item>
+    </style>
+
+    <style name="Widget.ResQMesh.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/bordeaux_surface</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.ResQMesh.BottomSheet</item>
+    </style>
+
+    <style name="ShapeAppearance.ResQMesh.BottomSheet" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
 </resources>

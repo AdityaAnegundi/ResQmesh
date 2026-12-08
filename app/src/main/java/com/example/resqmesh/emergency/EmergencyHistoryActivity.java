@@ -1,17 +1,16 @@
-
 package com.example.resqmesh.emergency;
 
 import android.content.Intent;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.Button;
+import android.view.View;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Observer;
 
@@ -19,6 +18,9 @@ import com.example.resqmesh.LoginActivity;
 import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
+import com.example.resqmesh.ui.SignalBarsView;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
@@ -30,7 +32,11 @@ import java.util.Locale;
 public class EmergencyHistoryActivity extends AppCompatActivity {
 
     private LinearLayout historyContainer;
-    private TextView tvHistoryCount, tvEmptyHistory;
+    private TextView tvHistoryCount;
+    private TextView tvActiveCount;
+    private TextView tvSyncSummary;
+    private View tvEmptyHistoryCard;
+    private SignalBarsView signalBarsHistory;
     private EmergencyRepository repository;
     private LiveData<List<Emergency>> historyLiveData;
 
@@ -50,18 +56,20 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_history);
 
+        ImageButton btnBack = findViewById(R.id.btnHistoryBack);
+        TextView bannerHistoryAction = findViewById(R.id.bannerHistoryAction);
         historyContainer = findViewById(R.id.historyContainer);
         tvHistoryCount = findViewById(R.id.tvHistoryCount);
-        tvEmptyHistory = findViewById(R.id.tvEmptyHistory);
-
-        Button btnBack = findViewById(R.id.btnHistoryBack);
+        tvActiveCount = findViewById(R.id.tvActiveCount);
+        tvSyncSummary = findViewById(R.id.tvSyncSummary);
+        tvEmptyHistoryCard = findViewById(R.id.tvEmptyHistoryCard);
+        signalBarsHistory = findViewById(R.id.signalBarsHistory);
 
         btnBack.setOnClickListener(v -> finish());
+        bannerHistoryAction.setOnClickListener(v -> finish());
 
         repository = new EmergencyRepository(this);
-
         historyLiveData = repository.observeEmergencies(user.getUid());
-
         historyLiveData.observe(this, historyObserver);
     }
 
@@ -70,119 +78,164 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
         historyContainer.removeAllViews();
 
         if (emergencies == null || emergencies.isEmpty()) {
-            tvHistoryCount.setText("0 emergency records");
-            tvEmptyHistory.setVisibility(TextView.VISIBLE);
+            tvHistoryCount.setText("0");
+            tvActiveCount.setText("0");
+            tvSyncSummary.setText("No Logs");
+            tvSyncSummary.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            tvEmptyHistoryCard.setVisibility(View.VISIBLE);
+            signalBarsHistory.setValues(new float[]{0.15f, 0.20f, 0.15f, 0.25f, 0.18f, 0.22f, 0.15f, 0.20f});
             return;
         }
 
-        tvEmptyHistory.setVisibility(TextView.GONE);
+        tvEmptyHistoryCard.setVisibility(View.GONE);
+        tvHistoryCount.setText(String.valueOf(emergencies.size()));
 
-        tvHistoryCount.setText(
-                emergencies.size() + " emergency records found"
-        );
+        int activeCount = 0;
+        int pendingCount = 0;
+        float[] barValues = new float[10];
+        for (int i = 0; i < emergencies.size(); i++) {
+            Emergency e = emergencies.get(i);
+            if ("ACTIVE".equalsIgnoreCase(e.status)) {
+                activeCount++;
+            }
+            if (!e.syncStatus) {
+                pendingCount++;
+            }
+            historyContainer.addView(createAlertCard(e));
+        }
 
-        for (Emergency emergency : emergencies) {
-            historyContainer.addView(createEmergencyCard(emergency));
+        for (int i = 0; i < barValues.length; i++) {
+            if (i < emergencies.size()) {
+                Emergency item = emergencies.get(i);
+                barValues[i] = "ACTIVE".equalsIgnoreCase(item.status) ? 0.92f : 0.56f;
+            } else {
+                barValues[i] = 0.22f;
+            }
+        }
+        signalBarsHistory.setValues(barValues);
+
+        tvActiveCount.setText(String.valueOf(activeCount));
+        if (pendingCount == 0) {
+            tvSyncSummary.setText("All Synced");
+            tvSyncSummary.setTextColor(ContextCompat.getColor(this, R.color.accent_success));
+        } else {
+            tvSyncSummary.setText(pendingCount + " Pending");
+            tvSyncSummary.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
         }
     }
 
-    private LinearLayout createEmergencyCard(Emergency emergency) {
+    private LinearLayout createAlertCard(Emergency emergency) {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(17), dp(18), dp(17));
+        card.setBackgroundResource(R.drawable.bg_card_bordeaux_24);
+        card.setPadding(dp(18), dp(16), dp(18), dp(16));
 
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.parseColor("#131B26"));
-        background.setStroke(dp(1), Color.parseColor("#1E293B"));
-        background.setCornerRadius(dp(12));
-
-        card.setBackground(background);
-
-        LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
-        cardParams.bottomMargin = dp(15);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        cardParams.bottomMargin = dp(12);
         card.setLayoutParams(cardParams);
 
+        String typeLabel = emergency.type != null ? emergency.type : "Emergency";
         TextView title = new TextView(this);
-        title.setText(emergency.type.toUpperCase(Locale.ROOT));
-        title.setTextColor(Color.parseColor("#FF1E3C"));
+        title.setText(typeLabel);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         title.setTextSize(16);
-        title.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-
+        title.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(title);
 
-        TextView message = new TextView(this);
-        message.setText(emergency.message);
-        message.setTextColor(Color.parseColor("#F8FAFC"));
-        message.setTextSize(14);
-        message.setTypeface(Typeface.MONOSPACE);
-        message.setPadding(0, dp(10), 0, dp(10));
-
-        card.addView(message);
+        String formattedDate = new SimpleDateFormat(
+                "dd MMM yyyy • hh:mm a",
+                Locale.getDefault()
+        ).format(new Date(emergency.timestamp));
 
         TextView date = new TextView(this);
-
-        String formattedDate =
-                new SimpleDateFormat(
-                        "dd MMM yyyy, hh:mm a",
-                        Locale.getDefault()
-                ).format(new Date(emergency.timestamp));
-
-        date.setText("Date: " + formattedDate);
-        date.setTextColor(Color.parseColor("#94A3B8"));
-        date.setTextSize(10);
-        date.setTypeface(Typeface.MONOSPACE);
-
+        date.setText(formattedDate);
+        date.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        date.setTextSize(12);
+        date.setPadding(0, dp(2), 0, 0);
         card.addView(date);
 
+        ChipGroup chipGroup = new ChipGroup(this);
+        chipGroup.setChipSpacingHorizontal(dp(6));
+        chipGroup.setChipSpacingVertical(dp(4));
+        LinearLayout.LayoutParams cgParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        cgParams.topMargin = dp(10);
+        chipGroup.setLayoutParams(cgParams);
+
+        String statusLabel = emergency.status != null
+                ? emergency.status.toUpperCase(Locale.ROOT)
+                : "UNKNOWN";
+        boolean isActive = "ACTIVE".equals(statusLabel);
+        chipGroup.addView(createStatusChip(
+                statusLabel,
+                isActive ? R.color.accent_ruby_tint : R.color.accent_success_tint,
+                isActive ? R.color.accent_ruby : R.color.accent_success
+        ));
+
+        if ("NEARBY_RECEIVED".equals(emergency.source)) {
+            chipGroup.addView(createStatusChip(
+                    "NEARBY_RECEIVED",
+                    R.color.accent_champagne_tint,
+                    R.color.accent_champagne
+            ));
+        }
+
+        chipGroup.addView(createStatusChip(
+                emergency.syncStatus ? "SYNCED" : "PENDING SYNC",
+                emergency.syncStatus ? R.color.accent_success_tint : R.color.accent_amber_tint,
+                emergency.syncStatus ? R.color.accent_success : R.color.accent_amber
+        ));
+
+        card.addView(chipGroup);
+
+        TextView message = new TextView(this);
+        message.setText(emergency.message != null ? emergency.message : "");
+        message.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        message.setTextSize(14);
+        message.setPadding(0, dp(10), 0, dp(6));
+        card.addView(message);
+
         TextView location = new TextView(this);
-
-        if (emergency.latitude != null &&
-                emergency.longitude != null) {
-
+        if (emergency.latitude != null && emergency.longitude != null) {
             location.setText(String.format(
                     Locale.US,
-                    "Location: %.5f, %.5f",
+                    "GPS: %.5f, %.5f",
                     emergency.latitude,
                     emergency.longitude
             ));
-
+            location.setTextColor(ContextCompat.getColor(this, R.color.accent_signal));
         } else {
-            location.setText("Location: Not available");
+            location.setText("GPS: Coordinates unavailable");
+            location.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
         }
-
-        location.setTextColor(Color.parseColor("#00F0FF"));
-        location.setTextSize(10);
+        location.setTextSize(12);
         location.setTypeface(Typeface.MONOSPACE);
-        location.setPadding(0, dp(4), 0, dp(8));
-
         card.addView(location);
 
-        TextView status = new TextView(this);
-
-        status.setText(
-                "Status: " + emergency.status +
-                        "\nCloud Sync: " +
-                        (emergency.syncStatus ? "Synced" : "Pending")
-        );
-
-        status.setTextColor(
-                emergency.syncStatus
-                        ? Color.parseColor("#10B981")
-                        : Color.parseColor("#FFB020")
-        );
-
-        status.setTextSize(10);
-        status.setTypeface(Typeface.MONOSPACE);
-
-        card.addView(status);
-
         return card;
+    }
+
+    private Chip createStatusChip(String label, int bgColorRes, int textColorRes) {
+        Chip chip = new Chip(this);
+        chip.setText(label);
+        chip.setTextColor(ContextCompat.getColor(this, textColorRes));
+        chip.setTextSize(10);
+        chip.setTypeface(Typeface.DEFAULT_BOLD);
+        chip.setChipBackgroundColor(ColorStateList.valueOf(ContextCompat.getColor(this, bgColorRes)));
+        chip.setChipStrokeColor(ColorStateList.valueOf(ContextCompat.getColor(this, textColorRes)));
+        chip.setChipStrokeWidth(dp(1));
+        chip.setChipCornerRadius(dp(16));
+        chip.setChipMinHeight(dp(26));
+        chip.setEnsureMinTouchTargetSize(false);
+        chip.setClickable(false);
+        chip.setFocusable(false);
+        return chip;
     }
 
     private int dp(float value) {

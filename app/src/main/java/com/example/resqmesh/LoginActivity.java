@@ -65,8 +65,8 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void loginUser() {
-        String email = etEmail.getText().toString().trim();
-        String password = etPassword.getText().toString();
+        String email = etEmail.getText() != null ? etEmail.getText().toString().trim() : "";
+        String password = etPassword.getText() != null ? etPassword.getText().toString() : "";
 
         tilEmail.setError(null);
         tilPassword.setError(null);
@@ -113,7 +113,7 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void resetPassword() {
-        String email = etEmail.getText().toString().trim();
+        String email = etEmail.getText() != null ? etEmail.getText().toString().trim() : "";
 
         tilEmail.setError(null);
 

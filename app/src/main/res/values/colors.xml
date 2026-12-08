@@ -1,17 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- SIGNAL ZERO Palette -->
-    <color name="obsidian_abyss">#05070A</color>
-    <color name="elevated_surface">#0D1219</color>
-    <color name="glass_card">#131B26</color>
-    <color name="border_hairline">#1E293B</color>
+    <!-- DEEP BORDEAUX EDITORIAL Palette -->
+    <color name="bordeaux_top">#2B0913</color>
+    <color name="bordeaux_mid">#20060E</color>
+    <color name="bordeaux_bottom">#140308</color>
+    <color name="bordeaux_bar">#1B060C</color>
 
-    <color name="cyber_cyan">#00F0FF</color>
-    <color name="hyper_crimson">#FF1E3C</color>
-    <color name="warning_amber">#FFB020</color>
-    <color name="emerald_success">#10B981</color>
+    <color name="bordeaux_surface">#340D19</color>
+    <color name="bordeaux_circle">#380F1B</color>
+    <color name="bordeaux_recessed">#1D060D</color>
 
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#94A3B8</color>
-    <color name="text_hint">#475569</color>
+    <color name="bordeaux_border">#542031</color>
+    <color name="bordeaux_border_recessed">#4A1C2B</color>
+    <color name="bordeaux_border_circle">#5A2436</color>
+
+    <color name="text_ivory">#FAF3F0</color>
+    <color name="text_taupe">#C9A6B0</color>
+    <color name="text_hint_bordeaux">#8E6A75</color>
+
+    <color name="accent_coral">#FF7A59</color>
+    <color name="accent_coral_glow">#55FF7A59</color>
+    <color name="accent_ruby">#FF3B4E</color>
+    <color name="accent_ruby_tint">#3D101B</color>
+    <color name="accent_champagne">#E8C5A5</color>
+    <color name="accent_champagne_tint">#2E1B16</color>
+
+    <color name="accent_success">#34D399</color>
+    <color name="accent_success_tint">#122D25</color>
+    <color name="accent_amber">#FBBF24</color>
+    <color name="accent_amber_tint">#332312</color>
+
+    <color name="ghost_black">#000000</color>
+    <color name="ghost_text">#3A1E28</color>
+
+    <!-- Semantic mappings -->
+    <color name="bg_canvas">#20060E</color>
+    <color name="surface_card">#340D19</color>
+    <color name="surface_elevated">#1D060D</color>
+    <color name="stroke_subtle">#542031</color>
+    <color name="text_primary">#FAF3F0</color>
+    <color name="text_secondary">#C9A6B0</color>
+    <color name="text_hint">#8E6A75</color>
+    <color name="text_on_ivory">#20060E</color>
+    <color name="accent_signal">#FF7A59</color>
+    <color name="accent_emergency">#FF3B4E</color>
+    <color name="accent_sky">#E8C5A5</color>
+    <color name="accent_sky_tint">#2E1B16</color>
+    <color name="accent_crimson">#FF3B4E</color>
+    <color name="accent_crimson_tint">#3D101B</color>
+    <color name="accent_emerald">#34D399</color>
+    <color name="accent_emerald_tint">#122D25</color>
 </resources>
