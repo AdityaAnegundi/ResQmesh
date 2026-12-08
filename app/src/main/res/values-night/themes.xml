@@ -1,7 +1,11 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.ResQMesh" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
+    <style name="Base.Theme.ResQMesh" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/cyber_cyan</item>
+        <item name="colorSecondary">@color/hyper_crimson</item>
+        <item name="android:windowBackground">@color/obsidian_abyss</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:statusBarColor">@color/obsidian_abyss</item>
+        <item name="android:navigationBarColor">@color/obsidian_abyss</item>
     </style>
 </resources>

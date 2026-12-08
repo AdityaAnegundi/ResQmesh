@@ -1,22 +1,29 @@
-
 package com.example.resqmesh.nearby;
 
 import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-
+import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
 import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
@@ -29,18 +36,37 @@ import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
 import com.example.resqmesh.emergency.EmergencySyncWorker;
-
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.nearby.Nearby;
-import com.google.android.gms.nearby.connection.*;
-
+import com.google.android.gms.nearby.connection.AdvertisingOptions;
+import com.google.android.gms.nearby.connection.ConnectionInfo;
+import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback;
+import com.google.android.gms.nearby.connection.ConnectionOptions;
+import com.google.android.gms.nearby.connection.ConnectionResolution;
+import com.google.android.gms.nearby.connection.ConnectionType;
+import com.google.android.gms.nearby.connection.ConnectionsClient;
+import com.google.android.gms.nearby.connection.ConnectionsStatusCodes;
+import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo;
+import com.google.android.gms.nearby.connection.DiscoveryOptions;
+import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback;
+import com.google.android.gms.nearby.connection.Payload;
+import com.google.android.gms.nearby.connection.PayloadCallback;
+import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
+import com.google.android.gms.nearby.connection.Strategy;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
 import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public class NearbyActivity extends AppCompatActivity {
@@ -49,52 +75,82 @@ public class NearbyActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST = 2001;
     private static final String SERVICE_ID = "com.example.resqmesh";
     private static final int MAX_PACKET_SIZE = 30000;
+    private static final long RADIO_SETTLE_DELAY_MS = 400L;
+    private static final long RADIO_RETRY_DELAY_MS = 1500L;
 
     private ConnectionsClient connectionsClient;
     private EmergencyRepository repository;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private TextView tvStatus, tvReceived;
+    private TextView tvStatus;
+    private TextView tvReceived;
     private LinearLayout deviceContainer;
     private Button btnSend;
+    private com.example.resqmesh.ui.SonarRadarView sonarRadar;
 
     private final Map<String, Button> discoveredDevices = new HashMap<>();
     private final Map<String, String> endpointNames = new HashMap<>();
     private final Set<String> connectedEndpoints = new HashSet<>();
     private final Set<String> pendingOutgoingEvents = new HashSet<>();
 
+    private String localEndpointName;
+    private String connectingEndpointId;
     private Runnable pendingAction;
+    private AlertDialog activeDialog;
 
     private final ConnectionLifecycleCallback connectionCallback =
             new ConnectionLifecycleCallback() {
 
                 @Override
-                public void onConnectionInitiated(String endpointId, ConnectionInfo info) {
+                public void onConnectionInitiated(
+                        @NonNull String endpointId, @NonNull ConnectionInfo info) {
 
-                    Log.d(TAG, "CONNECTION INITIATED: " + endpointId);
+                    final String peerName = info.getEndpointName();
+                    final String authDigits = info.getAuthenticationDigits();
+
+                    Log.d(TAG, "CONNECTION INITIATED: " + endpointId + " (" + peerName + ")");
 
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
 
-                        tvStatus.setText(
-                                "Connection request received from " +
-                                        info.getEndpointName());
+                        endpointNames.put(endpointId, peerName);
 
-                        new AlertDialog.Builder(NearbyActivity.this)
+                        tvStatus.setText("Connection request from " + peerName +
+                                " (Code: " + authDigits + ")");
+
+                        dismissActiveDialog();
+
+                        activeDialog = new AlertDialog.Builder(NearbyActivity.this)
                                 .setTitle("Connection Request")
                                 .setMessage(
-                                        info.getEndpointName() +
+                                        peerName +
                                                 " wants to connect.\n\nAuthentication code: " +
-                                                info.getAuthenticationDigits() +
-                                                "\n\nCompare this code on both phones before accepting."
+                                                authDigits +
+                                                "\n\nTap Accept on BOTH phones."
                                 )
                                 .setNegativeButton("Reject", (dialog, which) -> {
-                                    Log.d(TAG, "Connection rejected");
+                                    Log.d(TAG, "Connection rejected: " + endpointId);
+                                    if (endpointId.equals(connectingEndpointId)) {
+                                        connectingEndpointId = null;
+                                    }
+                                    resetDeviceButton(endpointId);
                                     connectionsClient.rejectConnection(endpointId);
+                                    tvStatus.setText("Connection rejected.");
                                 })
                                 .setPositiveButton("Accept", (dialog, which) -> {
-                                    Log.d(TAG, "Connection accepted");
-                                    tvStatus.setText("Accepting connection...");
-                                    connectionsClient.acceptConnection(
-                                            endpointId, payloadCallback);
+                                    Log.d(TAG, "Connection accepted: " + endpointId);
+                                    tvStatus.setText("Accepting connection with " + peerName + "...");
+                                    connectionsClient.acceptConnection(endpointId, payloadCallback)
+                                            .addOnFailureListener(error -> {
+                                                Log.e(TAG, "ACCEPT CONNECTION FAILED", error);
+                                                if (endpointId.equals(connectingEndpointId)) {
+                                                    connectingEndpointId = null;
+                                                }
+                                                resetDeviceButton(endpointId);
+                                                displayApiError("Accept connection", error);
+                                            });
                                 })
                                 .setCancelable(false)
                                 .show();
@@ -103,43 +159,62 @@ public class NearbyActivity extends AppCompatActivity {
 
                 @Override
                 public void onConnectionResult(
-                        String endpointId, ConnectionResolution resolution) {
+                        @NonNull String endpointId, @NonNull ConnectionResolution resolution) {
 
-                    int statusCode =
-                            resolution.getStatus().getStatusCode();
+                    final int statusCode = resolution.getStatus().getStatusCode();
+                    final String codeName = ConnectionsStatusCodes.getStatusCodeString(statusCode);
 
-                    Log.d(TAG, "CONNECTION RESULT: " + statusCode);
+                    Log.d(TAG, "CONNECTION RESULT: " + endpointId + " -> " +
+                            statusCode + " (" + codeName + ")");
 
                     runOnUiThread(() -> {
+                        if (endpointId.equals(connectingEndpointId)) {
+                            connectingEndpointId = null;
+                        }
+
+                        final String peerName =
+                                endpointNames.getOrDefault(endpointId, "Device");
 
                         if (resolution.getStatus().isSuccess()) {
                             connectedEndpoints.add(endpointId);
-                            tvStatus.setText("CONNECTED TO " +
-                                    endpointNames.getOrDefault(endpointId, "DEVICE"));
                             updateConnectedUI();
-                            showMessage("Device connected successfully.");
+
+                            Button btn = discoveredDevices.get(endpointId);
+                            if (btn != null) {
+                                btn.setText(peerName + " - CONNECTED");
+                                btn.setEnabled(false);
+                            }
+
+                            tvStatus.setText("CONNECTED TO " + peerName +
+                                    " (Connected: " + connectedEndpoints.size() + ")");
+                            showMessage("Connected to " + peerName);
 
                         } else {
                             connectedEndpoints.remove(endpointId);
                             updateConnectedUI();
+                            resetDeviceButton(endpointId);
 
-                            tvStatus.setText(
-                                    "Connection failed. Code: " + statusCode);
-
-                            showMessage(
-                                    "Connection failed. Error code: " + statusCode);
+                            tvStatus.setText("Connection failed (" + statusCode + " " +
+                                    codeName + ")");
+                            showMessage("Connection failed: " + statusCode + " (" + codeName + ")");
                         }
                     });
                 }
 
                 @Override
-                public void onDisconnected(String endpointId) {
+                public void onDisconnected(@NonNull String endpointId) {
 
                     Log.d(TAG, "DISCONNECTED: " + endpointId);
 
                     runOnUiThread(() -> {
+                        if (endpointId.equals(connectingEndpointId)) {
+                            connectingEndpointId = null;
+                        }
                         connectedEndpoints.remove(endpointId);
+                        resetDeviceButton(endpointId);
                         updateConnectedUI();
+                        tvStatus.setText("Disconnected. Connected devices: " +
+                                connectedEndpoints.size());
                         showMessage("Nearby device disconnected.");
                     });
                 }
@@ -150,30 +225,26 @@ public class NearbyActivity extends AppCompatActivity {
 
                 @Override
                 public void onEndpointFound(
-                        String endpointId, DiscoveredEndpointInfo info) {
+                        @NonNull String endpointId, @NonNull DiscoveredEndpointInfo info) {
 
-                    Log.d(TAG, "DEVICE FOUND: " +
-                            info.getEndpointName() + " / " + endpointId);
+                    final String foundName = info.getEndpointName();
+                    Log.d(TAG, "DEVICE FOUND: " + foundName + " / " + endpointId);
 
                     runOnUiThread(() -> {
-
                         if (discoveredDevices.containsKey(endpointId)) {
                             return;
                         }
 
-                        endpointNames.put(endpointId, info.getEndpointName());
+                        endpointNames.put(endpointId, foundName);
+                        if (sonarRadar != null) sonarRadar.addBlip();
 
                         Button device = new Button(NearbyActivity.this);
-
-                        device.setText(
-                                info.getEndpointName() + " - CONNECT");
-
+                        device.setText(foundName + " - CONNECT");
                         device.setEnabled(true);
                         device.setClickable(true);
 
                         device.setOnClickListener(v -> {
                             Log.d(TAG, "CONNECT BUTTON CLICKED: " + endpointId);
-                            showMessage("Connecting to " + info.getEndpointName());
                             requestConnection(endpointId);
                         });
 
@@ -183,11 +254,16 @@ public class NearbyActivity extends AppCompatActivity {
                 }
 
                 @Override
-                public void onEndpointLost(String endpointId) {
+                public void onEndpointLost(@NonNull String endpointId) {
 
                     Log.d(TAG, "DEVICE LOST: " + endpointId);
 
                     runOnUiThread(() -> {
+                        if (connectedEndpoints.contains(endpointId) ||
+                                endpointId.equals(connectingEndpointId)) {
+                            return;
+                        }
+
                         Button device = discoveredDevices.remove(endpointId);
                         endpointNames.remove(endpointId);
 
@@ -203,7 +279,7 @@ public class NearbyActivity extends AppCompatActivity {
 
                 @Override
                 public void onPayloadReceived(
-                        String endpointId, Payload payload) {
+                        @NonNull String endpointId, @NonNull Payload payload) {
 
                     if (payload.getType() != Payload.Type.BYTES) {
                         return;
@@ -212,24 +288,20 @@ public class NearbyActivity extends AppCompatActivity {
                     byte[] bytes = payload.asBytes();
 
                     if (bytes == null || bytes.length > MAX_PACKET_SIZE) {
-                        runOnUiThread(() ->
-                                showMessage("Invalid packet rejected."));
+                        runOnUiThread(() -> showMessage("Invalid packet rejected."));
                         return;
                     }
 
-                    String message =
-                            new String(bytes, StandardCharsets.UTF_8);
+                    final String message = new String(bytes, StandardCharsets.UTF_8);
 
-                    runOnUiThread(() ->
-                            handleIncomingPacket(endpointId, message));
+                    runOnUiThread(() -> handleIncomingPacket(endpointId, message));
                 }
 
                 @Override
                 public void onPayloadTransferUpdate(
-                        String endpointId, PayloadTransferUpdate update) {
+                        @NonNull String endpointId, @NonNull PayloadTransferUpdate update) {
 
-                    Log.d(TAG, "PAYLOAD TRANSFER STATUS: " +
-                            update.getStatus());
+                    Log.d(TAG, "PAYLOAD TRANSFER STATUS: " + update.getStatus());
                 }
             };
 
@@ -237,8 +309,7 @@ public class NearbyActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FirebaseUser user =
-                FirebaseAuth.getInstance().getCurrentUser();
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
 
         if (user == null || !user.isEmailVerified()) {
             openLogin();
@@ -250,50 +321,48 @@ public class NearbyActivity extends AppCompatActivity {
         repository = new EmergencyRepository(this);
         connectionsClient = Nearby.getConnectionsClient(this);
 
+        String shortTag = UUID.randomUUID().toString()
+                .substring(0, 4).toUpperCase(Locale.US);
+        localEndpointName = "ResQMesh-" + Build.MODEL + "-" + shortTag;
+
         tvStatus = findViewById(R.id.tvNearbyStatus);
         tvReceived = findViewById(R.id.tvReceivedMessage);
         deviceContainer = findViewById(R.id.deviceContainer);
+        sonarRadar = findViewById(R.id.sonarRadar);
 
         Button btnAdvertise = findViewById(R.id.btnAdvertise);
         Button btnDiscover = findViewById(R.id.btnDiscover);
-
         btnSend = findViewById(R.id.btnSendTestPacket);
-
         Button btnStop = findViewById(R.id.btnStopNearby);
         Button btnBack = findViewById(R.id.btnNearbyBack);
 
-        btnAdvertise.setOnClickListener(v ->
-                runWithPermissions(this::startAdvertising));
-
-        btnDiscover.setOnClickListener(v ->
-                runWithPermissions(this::startDiscovery));
-
-        btnSend.setOnClickListener(v ->
-                sendLatestEmergency());
-
-        btnStop.setOnClickListener(v ->
-                stopNearby());
-
-        btnBack.setOnClickListener(v ->
-                finish());
+        btnAdvertise.setOnClickListener(v -> runWithPermissions(this::startAdvertising));
+        btnDiscover.setOnClickListener(v -> runWithPermissions(this::startDiscovery));
+        btnSend.setOnClickListener(v -> sendLatestEmergency());
+        btnStop.setOnClickListener(v -> stopNearby());
+        btnBack.setOnClickListener(v -> finish());
 
         updateConnectedUI();
+        tvStatus.setText("Status: Disconnected (" + localEndpointName + ")");
     }
 
     private void runWithPermissions(Runnable action) {
-
         ArrayList<String> required = new ArrayList<>();
 
         if (Build.VERSION.SDK_INT >= 31) {
             required.add(Manifest.permission.BLUETOOTH_ADVERTISE);
             required.add(Manifest.permission.BLUETOOTH_CONNECT);
             required.add(Manifest.permission.BLUETOOTH_SCAN);
-        } else {
+        }
+
+        // Android 11 and 12 (API 30-32) require Location permission for Nearby Wi-Fi/BT
+        if (Build.VERSION.SDK_INT <= 32) {
             required.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            required.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         }
 
         if (Build.VERSION.SDK_INT >= 33) {
-            required.add("android.permission.NEARBY_WIFI_DEVICES");
+            required.add(Manifest.permission.NEARBY_WIFI_DEVICES);
         }
 
         if (Build.VERSION.SDK_INT >= 37) {
@@ -303,17 +372,18 @@ public class NearbyActivity extends AppCompatActivity {
         ArrayList<String> missing = new ArrayList<>();
 
         for (String permission : required) {
-            if (ContextCompat.checkSelfPermission(
-                    this, permission) != PackageManager.PERMISSION_GRANTED) {
+            if (ContextCompat.checkSelfPermission(this, permission)
+                    != PackageManager.PERMISSION_GRANTED) {
                 missing.add(permission);
             }
         }
 
         if (missing.isEmpty()) {
-            action.run();
+            if (checkRadiosReady()) {
+                action.run();
+            }
         } else {
             pendingAction = action;
-
             ActivityCompat.requestPermissions(
                     this,
                     missing.toArray(new String[0]),
@@ -321,20 +391,50 @@ public class NearbyActivity extends AppCompatActivity {
         }
     }
 
+    private boolean checkRadiosReady() {
+        BluetoothManager btManager =
+                (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+        BluetoothAdapter btAdapter = btManager != null ? btManager.getAdapter() : null;
+
+        if (btAdapter == null || !btAdapter.isEnabled()) {
+            tvStatus.setText("Turn ON Bluetooth on this phone, then try again.");
+            showMessage("Bluetooth is OFF. Please turn ON Bluetooth.");
+            return false;
+        }
+
+        WifiManager wifiManager = (WifiManager) getApplicationContext()
+                .getSystemService(Context.WIFI_SERVICE);
+        if (wifiManager == null || !wifiManager.isWifiEnabled()) {
+            tvStatus.setText("Turn ON Wi-Fi on this phone, then try again.");
+            showMessage("Wi-Fi is OFF. Please turn ON Wi-Fi.");
+            return false;
+        }
+
+        LocationManager locationManager =
+                (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager == null || !locationManager.isLocationEnabled()) {
+            tvStatus.setText("Turn ON Location (GPS) on this phone, then try again.");
+            showMessage("Location service is OFF. Please turn ON Location.");
+            return false;
+        }
+
+        return true;
+    }
+
     @Override
     public void onRequestPermissionsResult(
-            int requestCode, String[] permissions, int[] grantResults) {
+            int requestCode,
+            @NonNull String[] permissions,
+            @NonNull int[] grantResults) {
 
-        super.onRequestPermissionsResult(
-                requestCode, permissions, grantResults);
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
 
         if (requestCode == PERMISSION_REQUEST) {
-
             boolean granted = grantResults.length > 0;
-
             for (int result : grantResults) {
                 if (result != PackageManager.PERMISSION_GRANTED) {
                     granted = false;
+                    break;
                 }
             }
 
@@ -342,113 +442,195 @@ public class NearbyActivity extends AppCompatActivity {
             pendingAction = null;
 
             if (granted && action != null) {
-                action.run();
+                if (checkRadiosReady()) {
+                    action.run();
+                }
             } else {
+                tvStatus.setText("Nearby permissions denied. Enable them in App Settings.");
                 showMessage("Nearby permissions were not granted.");
             }
         }
     }
 
     private String getDeviceName() {
-        return "ResQMesh-" + Build.MODEL;
+        return localEndpointName;
     }
 
     private void startAdvertising() {
-
-        tvStatus.setText("Starting advertising...");
+        tvStatus.setText("Resetting radio and starting advertising...");
+        mainHandler.removeCallbacksAndMessages(null);
+        connectingEndpointId = null;
 
         connectionsClient.stopDiscovery();
+        connectionsClient.stopAdvertising();
 
-        AdvertisingOptions options =
-                new AdvertisingOptions.Builder()
-                        .setStrategy(Strategy.P2P_CLUSTER)
-                        .build();
+        mainHandler.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
 
-        connectionsClient.startAdvertising(
-                getDeviceName(),
-                SERVICE_ID,
-                connectionCallback,
-                options
-        ).addOnSuccessListener(unused -> {
-            Log.d(TAG, "ADVERTISING STARTED");
-            tvStatus.setText("Advertising to nearby devices");
-        }).addOnFailureListener(error -> {
-            Log.e(TAG, "ADVERTISING ERROR", error);
-            displayApiError("Advertising", error);
-        });
+            AdvertisingOptions options = new AdvertisingOptions.Builder()
+                    .setStrategy(Strategy.P2P_CLUSTER)
+                    .setConnectionType(ConnectionType.NON_DISRUPTIVE)
+                    .build();
+
+            connectionsClient.startAdvertising(
+                    getDeviceName(),
+                    SERVICE_ID,
+                    connectionCallback,
+                    options
+            ).addOnSuccessListener(unused -> {
+                Log.d(TAG, "ADVERTISING STARTED as " + getDeviceName());
+                tvStatus.setText("Advertising as " + getDeviceName() +
+                        "\nWaiting for another phone to connect...");
+            }).addOnFailureListener(error -> {
+                Log.e(TAG, "ADVERTISING ERROR", error);
+                displayApiError("Advertising", error);
+            });
+        }, RADIO_SETTLE_DELAY_MS);
     }
 
     private void startDiscovery() {
-
-        tvStatus.setText("Starting discovery...");
+        tvStatus.setText("Resetting radio and starting discovery...");
+        mainHandler.removeCallbacksAndMessages(null);
+        connectingEndpointId = null;
 
         connectionsClient.stopAdvertising();
+        connectionsClient.stopDiscovery();
 
         discoveredDevices.clear();
         endpointNames.clear();
         deviceContainer.removeAllViews();
 
-        DiscoveryOptions options =
-                new DiscoveryOptions.Builder()
-                        .setStrategy(Strategy.P2P_CLUSTER)
-                        .build();
+        mainHandler.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
 
-        connectionsClient.startDiscovery(
-                SERVICE_ID,
-                discoveryCallback,
-                options
-        ).addOnSuccessListener(unused -> {
-            Log.d(TAG, "DISCOVERY STARTED");
-            tvStatus.setText("Searching for ResQMesh devices");
-        }).addOnFailureListener(error -> {
-            Log.e(TAG, "DISCOVERY ERROR", error);
-            displayApiError("Discovery", error);
-        });
+            DiscoveryOptions options = new DiscoveryOptions.Builder()
+                    .setStrategy(Strategy.P2P_CLUSTER)
+                    .build();
+
+            connectionsClient.startDiscovery(
+                    SERVICE_ID,
+                    discoveryCallback,
+                    options
+            ).addOnSuccessListener(unused -> {
+                Log.d(TAG, "DISCOVERY STARTED");
+                tvStatus.setText("Searching for ResQMesh devices...");
+            }).addOnFailureListener(error -> {
+                Log.e(TAG, "DISCOVERY ERROR", error);
+                displayApiError("Discovery", error);
+            });
+        }, RADIO_SETTLE_DELAY_MS);
     }
 
-    private void requestConnection(String endpointId) {
+    private void requestConnection(final String endpointId) {
+        if (!checkRadiosReady()) {
+            return;
+        }
 
-        String name = endpointNames.getOrDefault(
-                endpointId, "Unknown device");
+        if (connectedEndpoints.contains(endpointId)) {
+            showMessage("Already connected to this device.");
+            return;
+        }
 
-        tvStatus.setText("Requesting connection to " + name + "...");
+        if (connectingEndpointId != null) {
+            showMessage("A connection attempt is already in progress.");
+            return;
+        }
 
-        Log.d(TAG, "REQUESTING CONNECTION: " + endpointId);
+        final String targetName = endpointNames.getOrDefault(endpointId, "Unknown device");
+        connectingEndpointId = endpointId;
+
+        Button btn = discoveredDevices.get(endpointId);
+        if (btn != null) {
+            btn.setEnabled(false);
+            btn.setText(targetName + " - CONNECTING...");
+        }
+
+        tvStatus.setText("Stopping scan and connecting to " + targetName + "...");
+        showMessage("Connecting to " + targetName + "...");
+
+        // Stop discovery/advertising BEFORE requestConnection to avoid 8007 STATUS_RADIO_ERROR
+        connectionsClient.stopDiscovery();
+        connectionsClient.stopAdvertising();
+
+        mainHandler.postDelayed(
+                () -> executeConnectionRequest(endpointId, targetName, 1),
+                RADIO_SETTLE_DELAY_MS);
+    }
+
+    private void executeConnectionRequest(
+            final String endpointId, final String targetName, final int attempt) {
+
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        Log.d(TAG, "REQUESTING CONNECTION (attempt " + attempt + "): " +
+                endpointId + " (" + targetName + ")");
+
+        ConnectionOptions connectionOptions = new ConnectionOptions.Builder()
+                .setConnectionType(ConnectionType.NON_DISRUPTIVE)
+                .build();
 
         connectionsClient.requestConnection(
                 getDeviceName(),
                 endpointId,
-                connectionCallback
+                connectionCallback,
+                connectionOptions
         ).addOnSuccessListener(unused -> {
-
             Log.d(TAG, "REQUEST TASK ACCEPTED: " + endpointId);
-
-            tvStatus.setText(
-                    "Connection request sent to " + name +
-                            ". Waiting for both devices to respond.");
-
-            showMessage("Request sent. Check Phone A.");
-
+            tvStatus.setText("Request sent to " + targetName +
+                    ". Waiting for Accept popup on both phones...");
         }).addOnFailureListener(error -> {
+            Log.e(TAG, "REQUEST CONNECTION FAILED (attempt " + attempt + ")", error);
 
-            Log.e(TAG, "REQUEST CONNECTION FAILED", error);
+            int statusCode = (error instanceof ApiException)
+                    ? ((ApiException) error).getStatusCode()
+                    : -1;
+
+            if (statusCode == ConnectionsStatusCodes.STATUS_RADIO_ERROR && attempt == 1) {
+                tvStatus.setText("Radio busy (8007). Waiting to retry connection to " +
+                        targetName + "...");
+                connectionsClient.stopDiscovery();
+                connectionsClient.stopAdvertising();
+
+                mainHandler.postDelayed(
+                        () -> executeConnectionRequest(endpointId, targetName, 2),
+                        RADIO_RETRY_DELAY_MS);
+                return;
+            }
+
+            if (endpointId.equals(connectingEndpointId)) {
+                connectingEndpointId = null;
+            }
+            resetDeviceButton(endpointId);
             displayApiError("Connection request", error);
         });
     }
 
-    private void displayApiError(String operation, Exception error) {
+    private void resetDeviceButton(String endpointId) {
+        Button btn = discoveredDevices.get(endpointId);
+        if (btn != null) {
+            String peerName = endpointNames.getOrDefault(endpointId, "Device");
+            btn.setText(peerName + " - CONNECT");
+            btn.setEnabled(true);
+        }
+    }
 
+    private void displayApiError(String operation, Exception error) {
         String details = error.getLocalizedMessage();
 
         if (error instanceof ApiException) {
             ApiException apiError = (ApiException) error;
-            details = "API status code: " +
-                    apiError.getStatusCode() +
-                    "\n" + apiError.getStatus().getStatusMessage();
+            int code = apiError.getStatusCode();
+            String codeName = ConnectionsStatusCodes.getStatusCodeString(code);
+            details = "API status code: " + code + " (" + codeName + ")";
         }
 
-        String finalDetails = details != null
-                ? details : error.toString();
+        final String finalDetails = details != null ? details : error.toString();
 
         runOnUiThread(() -> {
             tvStatus.setText(operation + " failed: " + finalDetails);
@@ -457,17 +639,11 @@ public class NearbyActivity extends AppCompatActivity {
     }
 
     private void updateConnectedUI() {
-
-        tvStatus.setText(
-                "Connected devices: " + connectedEndpoints.size());
-
         btnSend.setEnabled(!connectedEndpoints.isEmpty());
     }
 
     private void sendLatestEmergency() {
-
-        FirebaseUser user =
-                FirebaseAuth.getInstance().getCurrentUser();
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
 
         if (user == null || !user.isEmailVerified()) {
             openLogin();
@@ -488,12 +664,10 @@ public class NearbyActivity extends AppCompatActivity {
 
                     @Override
                     public void onSuccess(Emergency emergency) {
-
-                        btnSend.setEnabled(true);
+                        btnSend.setEnabled(!connectedEndpoints.isEmpty());
                         btnSend.setText("SEND LATEST SOS");
 
-                        if (emergency == null ||
-                                !"ACTIVE".equals(emergency.status)) {
+                        if (emergency == null || !"ACTIVE".equals(emergency.status)) {
                             showMessage("No active emergency found.");
                             return;
                         }
@@ -503,32 +677,32 @@ public class NearbyActivity extends AppCompatActivity {
 
                     @Override
                     public void onError(Exception error) {
-                        btnSend.setEnabled(true);
+                        btnSend.setEnabled(!connectedEndpoints.isEmpty());
                         btnSend.setText("SEND LATEST SOS");
                         showMessage("Unable to load SOS record.");
                     }
                 });
     }
 
-    private void sendEmergencyConfirmation(
-            Emergency emergency, FirebaseUser user) {
+    private void sendEmergencyConfirmation(Emergency emergency, FirebaseUser user) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
 
-        new AlertDialog.Builder(this)
+        dismissActiveDialog();
+        activeDialog = new AlertDialog.Builder(this)
                 .setTitle("Send Emergency SOS?")
                 .setMessage(
                         "Type: " + emergency.type +
                                 "\nMessage: " + emergency.message +
-                                "\n\nConnected devices: " +
-                                connectedEndpoints.size())
+                                "\n\nConnected devices: " + connectedEndpoints.size())
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("SEND SOS", (dialog, which) ->
                         transmitEmergency(emergency, user))
                 .show();
     }
 
-    private void transmitEmergency(
-            Emergency emergency, FirebaseUser user) {
-
+    private void transmitEmergency(Emergency emergency, FirebaseUser user) {
         try {
             JSONObject packet = new JSONObject();
 
@@ -539,43 +713,27 @@ public class NearbyActivity extends AppCompatActivity {
             packet.put("senderDevice", getDeviceName());
             packet.put("type", emergency.type);
             packet.put("message", emergency.message);
-
-            packet.put("latitude",
-                    emergency.latitude == null
-                            ? JSONObject.NULL : emergency.latitude);
-
-            packet.put("longitude",
-                    emergency.longitude == null
-                            ? JSONObject.NULL : emergency.longitude);
-
+            packet.put("latitude", emergency.latitude == null ? JSONObject.NULL : emergency.latitude);
+            packet.put("longitude", emergency.longitude == null ? JSONObject.NULL : emergency.longitude);
             packet.put("timestamp", emergency.timestamp);
 
-            byte[] bytes = packet.toString()
-                    .getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = packet.toString().getBytes(StandardCharsets.UTF_8);
 
             if (bytes.length > MAX_PACKET_SIZE) {
                 showMessage("Packet too large.");
                 return;
             }
 
-            for (String endpointId :
-                    new HashSet<>(connectedEndpoints)) {
-
-                connectionsClient.sendPayload(
-                                endpointId,
-                                Payload.fromBytes(bytes)
-                        ).addOnSuccessListener(unused ->
-                                Log.d(TAG, "SOS PAYLOAD ACCEPTED"))
-                        .addOnFailureListener(error ->
-                                displayApiError("SOS transfer", error));
+            for (String endpointId : new HashSet<>(connectedEndpoints)) {
+                connectionsClient.sendPayload(endpointId, Payload.fromBytes(bytes))
+                        .addOnSuccessListener(unused -> Log.d(TAG, "SOS PAYLOAD ACCEPTED"))
+                        .addOnFailureListener(error -> displayApiError("SOS transfer", error));
             }
 
             pendingOutgoingEvents.add(emergency.id);
 
-            tvReceived.setText(
-                    "Outgoing SOS: " + emergency.type +
-                            "\nAwaiting recipient acknowledgement.");
-
+            tvReceived.setText("Outgoing SOS: " + emergency.type +
+                    "\nAwaiting recipient acknowledgement.");
             tvStatus.setText("SOS transmission initiated.");
 
         } catch (Exception e) {
@@ -583,9 +741,7 @@ public class NearbyActivity extends AppCompatActivity {
         }
     }
 
-    private void handleIncomingPacket(
-            String endpointId, String rawMessage) {
-
+    private void handleIncomingPacket(String endpointId, String rawMessage) {
         try {
             JSONObject packet = new JSONObject(rawMessage);
 
@@ -598,18 +754,13 @@ public class NearbyActivity extends AppCompatActivity {
 
                 if (pendingOutgoingEvents.remove(eventId)) {
                     String device = packet.optString("receiverDevice");
-
-                    tvReceived.setText(
-                            "SOS ACKNOWLEDGED\nReceived by: " + device);
-
+                    tvReceived.setText("SOS ACKNOWLEDGED\nReceived by: " + device);
                     showMessage("SOS delivery acknowledged.");
                 }
-
                 return;
             }
 
-            if (!"EMERGENCY_SOS".equals(
-                    packet.optString("kind"))) {
+            if (!"EMERGENCY_SOS".equals(packet.optString("kind"))) {
                 return;
             }
 
@@ -620,11 +771,8 @@ public class NearbyActivity extends AppCompatActivity {
         }
     }
 
-    private void receiveEmergency(
-            String endpointId, JSONObject packet) throws Exception {
-
-        FirebaseUser receiver =
-                FirebaseAuth.getInstance().getCurrentUser();
+    private void receiveEmergency(String endpointId, JSONObject packet) throws Exception {
+        FirebaseUser receiver = FirebaseAuth.getInstance().getCurrentUser();
 
         if (receiver == null || !receiver.isEmailVerified()) {
             openLogin();
@@ -656,9 +804,8 @@ public class NearbyActivity extends AppCompatActivity {
             return;
         }
 
-        if (!Arrays.asList(
-                "Medical", "Accident", "Fire",
-                "Harassment", "Other").contains(type)) {
+        if (!Arrays.asList("Medical", "Accident", "Fire", "Harassment", "Other")
+                .contains(type)) {
             showMessage("Invalid emergency type.");
             return;
         }
@@ -666,16 +813,12 @@ public class NearbyActivity extends AppCompatActivity {
         final Double latitude;
         final Double longitude;
 
-        if (!packet.isNull("latitude") &&
-                !packet.isNull("longitude")) {
-
+        if (!packet.isNull("latitude") && !packet.isNull("longitude")) {
             double lat = packet.getDouble("latitude");
             double lon = packet.getDouble("longitude");
 
-            if (!Double.isFinite(lat) ||
-                    !Double.isFinite(lon) ||
-                    lat < -90 || lat > 90 ||
-                    lon < -180 || lon > 180) {
+            if (!Double.isFinite(lat) || !Double.isFinite(lon) ||
+                    lat < -90 || lat > 90 || lon < -180 || lon > 180) {
                 showMessage("Invalid coordinates.");
                 return;
             }
@@ -683,12 +826,9 @@ public class NearbyActivity extends AppCompatActivity {
             latitude = lat;
             longitude = lon;
 
-        } else if (!packet.isNull("latitude") ||
-                !packet.isNull("longitude")) {
-
+        } else if (!packet.isNull("latitude") || !packet.isNull("longitude")) {
             showMessage("Incomplete coordinates.");
             return;
-
         } else {
             latitude = null;
             longitude = null;
@@ -705,7 +845,6 @@ public class NearbyActivity extends AppCompatActivity {
 
                     @Override
                     public void onSuccess(Emergency existing) {
-
                         if (existing != null) {
                             sendAcknowledgement(endpointId, eventId);
                             showMessage("Duplicate SOS already recorded.");
@@ -731,7 +870,6 @@ public class NearbyActivity extends AppCompatActivity {
 
                                     @Override
                                     public void onSuccess(Void result) {
-
                                         tvReceived.setText(
                                                 "INCOMING SOS SAVED\n\n" +
                                                         "From: " + senderDevice +
@@ -739,17 +877,19 @@ public class NearbyActivity extends AppCompatActivity {
                                                         "\nMessage: " + message);
 
                                         scheduleSynchronization(receiver.getUid());
-
                                         sendAcknowledgement(endpointId, eventId);
 
-                                        new AlertDialog.Builder(NearbyActivity.this)
-                                                .setTitle("Incoming Emergency SOS")
-                                                .setMessage(
-                                                        "From: " + senderDevice +
-                                                                "\nType: " + type +
-                                                                "\nMessage: " + message)
-                                                .setPositiveButton("ACKNOWLEDGE", null)
-                                                .show();
+                                        if (!isFinishing() && !isDestroyed()) {
+                                            dismissActiveDialog();
+                                            activeDialog = new AlertDialog.Builder(NearbyActivity.this)
+                                                    .setTitle("Incoming Emergency SOS")
+                                                    .setMessage(
+                                                            "From: " + senderDevice +
+                                                                    "\nType: " + type +
+                                                                    "\nMessage: " + message)
+                                                    .setPositiveButton("ACKNOWLEDGE", null)
+                                                    .show();
+                                        }
                                     }
 
                                     @Override
@@ -766,12 +906,9 @@ public class NearbyActivity extends AppCompatActivity {
                 });
     }
 
-    private void sendAcknowledgement(
-            String endpointId, String eventId) {
-
+    private void sendAcknowledgement(String endpointId, String eventId) {
         try {
             JSONObject ack = new JSONObject();
-
             ack.put("app", "ResQMesh");
             ack.put("kind", "SOS_ACK");
             ack.put("eventId", eventId);
@@ -779,10 +916,8 @@ public class NearbyActivity extends AppCompatActivity {
 
             connectionsClient.sendPayload(
                     endpointId,
-                    Payload.fromBytes(
-                            ack.toString().getBytes(StandardCharsets.UTF_8))
-            ).addOnFailureListener(error ->
-                    Log.e(TAG, "ACK SEND FAILED", error));
+                    Payload.fromBytes(ack.toString().getBytes(StandardCharsets.UTF_8))
+            ).addOnFailureListener(error -> Log.e(TAG, "ACK SEND FAILED", error));
 
         } catch (Exception e) {
             Log.e(TAG, "ACK CREATION FAILED", e);
@@ -790,7 +925,6 @@ public class NearbyActivity extends AppCompatActivity {
     }
 
     private void scheduleSynchronization(String userId) {
-
         Constraints constraints = new Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build();
@@ -804,7 +938,7 @@ public class NearbyActivity extends AppCompatActivity {
                         .setConstraints(constraints)
                         .setInputData(input)
                         .setBackoffCriteria(
-                                androidx.work.BackoffPolicy.EXPONENTIAL,
+                                BackoffPolicy.EXPONENTIAL,
                                 OneTimeWorkRequest.MIN_BACKOFF_MILLIS,
                                 TimeUnit.MILLISECONDS)
                         .build();
@@ -816,6 +950,9 @@ public class NearbyActivity extends AppCompatActivity {
     }
 
     private void stopNearby() {
+        mainHandler.removeCallbacksAndMessages(null);
+        dismissActiveDialog();
+        connectingEndpointId = null;
 
         connectionsClient.stopAdvertising();
         connectionsClient.stopDiscovery();
@@ -827,19 +964,23 @@ public class NearbyActivity extends AppCompatActivity {
         pendingOutgoingEvents.clear();
 
         deviceContainer.removeAllViews();
-
         updateConnectedUI();
 
-        tvStatus.setText("Status: Disconnected");
+        tvStatus.setText("Status: Disconnected (" + localEndpointName + ")");
         tvReceived.setText("Communication stopped.");
-
         showMessage("Nearby communication stopped.");
+    }
+
+    private void dismissActiveDialog() {
+        if (activeDialog != null && activeDialog.isShowing()) {
+            activeDialog.dismiss();
+        }
+        activeDialog = null;
     }
 
     private void openLogin() {
         Intent intent = new Intent(this, LoginActivity.class);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
-                Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();
     }
@@ -850,6 +991,8 @@ public class NearbyActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        dismissActiveDialog();
 
         if (connectionsClient != null) {
             connectionsClient.stopAdvertising();

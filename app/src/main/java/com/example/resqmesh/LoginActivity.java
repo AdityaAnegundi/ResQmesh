@@ -6,6 +6,8 @@ import android.os.Bundle;
 import android.util.Patterns;
 import android.widget.Button;
 import android.widget.EditText;
+import com.google.android.material.textfield.TextInputLayout;
+
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -17,6 +19,7 @@ import com.google.firebase.auth.FirebaseUser;
 public class LoginActivity extends AppCompatActivity {
 
     private EditText etEmail, etPassword;
+    private TextInputLayout tilEmail, tilPassword;
     private Button btnLogin;
     private FirebaseAuth auth;
 
@@ -29,6 +32,8 @@ public class LoginActivity extends AppCompatActivity {
 
         etEmail = findViewById(R.id.etEmail);
         etPassword = findViewById(R.id.etPassword);
+        tilEmail = findViewById(R.id.tilEmail);
+        tilPassword = findViewById(R.id.tilPassword);
         btnLogin = findViewById(R.id.btnLogin);
 
         TextView tvForgotPassword = findViewById(R.id.tvForgotPassword);
@@ -63,13 +68,16 @@ public class LoginActivity extends AppCompatActivity {
         String email = etEmail.getText().toString().trim();
         String password = etPassword.getText().toString();
 
+        tilEmail.setError(null);
+        tilPassword.setError(null);
+
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            etEmail.setError("Enter a valid email");
+            tilEmail.setError("Enter a valid email");
             return;
         }
 
         if (password.isEmpty()) {
-            etPassword.setError("Enter your password");
+            tilPassword.setError("Enter your password");
             return;
         }
 
@@ -107,8 +115,10 @@ public class LoginActivity extends AppCompatActivity {
     private void resetPassword() {
         String email = etEmail.getText().toString().trim();
 
+        tilEmail.setError(null);
+
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            etEmail.setError("Enter your registered email");
+            tilEmail.setError("Enter your registered email");
             return;
         }
 

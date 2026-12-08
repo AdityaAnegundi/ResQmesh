@@ -1,9 +1,13 @@
-
 package com.example.resqmesh;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.Button;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.CompoundButton;
+import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
@@ -12,6 +16,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.example.resqmesh.emergency.EmergencyHistoryActivity;
 import com.example.resqmesh.emergency.SOSActivity;
 import com.example.resqmesh.nearby.NearbyActivity;
+import com.example.resqmesh.ui.MeshBackgroundView;
+import com.example.resqmesh.ui.SosReactorButton;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
@@ -34,16 +40,18 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
 
-        Button btnSos = findViewById(R.id.btnSos);
-        Button btnLocation = findViewById(R.id.btnLocation);
-        Button btnNearby = findViewById(R.id.btnNearby);
-        Button btnHistory = findViewById(R.id.btnHistory);
-        Button btnHome = findViewById(R.id.btnHome);
-        Button btnAlerts = findViewById(R.id.btnAlerts);
-        Button btnProfile = findViewById(R.id.btnProfile);
+        SosReactorButton btnSos = findViewById(R.id.btnSos);
+        LinearLayout btnLocation = findViewById(R.id.btnLocation);
+        LinearLayout btnNearby = findViewById(R.id.btnNearby);
+        LinearLayout btnHistory = findViewById(R.id.btnHistory);
+        LinearLayout btnProfile = findViewById(R.id.btnProfile);
+        Switch switchGhostMode = findViewById(R.id.switchGhostMode);
+        MeshBackgroundView meshBackground = findViewById(R.id.meshBackground);
+        View ghostModeOverlay = findViewById(R.id.ghostModeOverlay);
+        View ghostTriggerView = findViewById(R.id.ghostTriggerView);
 
-        btnSos.setOnClickListener(v ->
-                startActivity(new Intent(this, SOSActivity.class)));
+        btnSos.setOnTriggerListener(() -> 
+                startActivity(new Intent(MainActivity.this, SOSActivity.class)));
 
         btnNearby.setOnClickListener(v ->
                 startActivity(new Intent(this, NearbyActivity.class)));
@@ -54,13 +62,40 @@ public class MainActivity extends AppCompatActivity {
         btnLocation.setOnClickListener(v ->
                 showMessage("Location screen coming next."));
 
-        btnHome.setOnClickListener(v ->
-                showMessage("You are already on Home."));
-
-        btnAlerts.setOnClickListener(v ->
-                showMessage("Emergency alerts coming next."));
-
         btnProfile.setOnClickListener(v -> showProfile());
+
+        switchGhostMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            meshBackground.setGhostMode(isChecked);
+            ghostModeOverlay.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+        });
+
+        // Triple tap gesture for ghost mode trigger
+        GestureDetector gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            private int tapCount = 0;
+            private long lastTapTime = 0;
+
+            @Override
+            public boolean onSingleTapUp(MotionEvent e) {
+                long currentTime = System.currentTimeMillis();
+                if (currentTime - lastTapTime > 500) {
+                    tapCount = 0;
+                }
+                tapCount++;
+                lastTapTime = currentTime;
+
+                if (tapCount == 3) {
+                    tapCount = 0;
+                    startActivity(new Intent(MainActivity.this, SOSActivity.class));
+                    switchGhostMode.setChecked(false); // Disable ghost mode after triggering
+                }
+                return true;
+            }
+        });
+
+        ghostTriggerView.setOnTouchListener((v, event) -> {
+            gestureDetector.onTouchEvent(event);
+            return true;
+        });
     }
 
     private void showProfile() {

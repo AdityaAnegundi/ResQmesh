@@ -1,35 +1,35 @@
-
+<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#0B1018"
+    android:background="@color/obsidian_abyss"
     android:padding="20dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="ResQMesh"
-        android:textColor="#FFFFFF"
-        android:textSize="30sp"
+        android:text="BLACK-BOX FLIGHT RECORDER"
+        android:textColor="@color/text_primary"
+        android:textSize="24sp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:text="EMERGENCY HISTORY"
-        android:textColor="#F04452"
-        android:textSize="12sp"
-        android:letterSpacing="0.15" />
+        android:text="ENCRYPTED INCIDENT LOG"
+        android:textColor="@color/cyber_cyan"
+        android:textSize="10sp"
+        android:fontFamily="monospace" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="30dp"
-        android:text="Your Emergency Records"
-        android:textColor="#FFFFFF"
-        android:textSize="23sp"
+        android:layout_marginTop="32dp"
+        android:text="EMERGENCY ARCHIVE"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
         android:textStyle="bold" />
 
     <TextView
@@ -37,42 +37,45 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Loading records..."
-        android:textColor="#A7B0BD"
-        android:textSize="14sp" />
+        android:text="INITIALIZING DECRYPTION..."
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:fontFamily="monospace" />
 
     <TextView
         android:id="@+id/tvEmptyHistory"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="35dp"
+        android:layout_marginTop="32dp"
         android:gravity="center"
-        android:text="No emergency records yet."
-        android:textColor="#A7B0BD"
-        android:textSize="15sp"
+        android:text="NO INCIDENTS RECORDED."
+        android:textColor="@color/text_hint"
+        android:textSize="14sp"
+        android:fontFamily="monospace"
         android:visibility="gone" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="20dp">
+        android:layout_marginTop="16dp">
 
         <LinearLayout
             android:id="@+id/historyContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
-
     </ScrollView>
 
     <Button
         android:id="@+id/btnHistoryBack"
         android:layout_width="match_parent"
-        android:layout_height="55dp"
-        android:layout_marginTop="12dp"
-        android:text="BACK TO DASHBOARD"
-        android:textColor="#FFFFFF"
-        android:backgroundTint="#263445" />
+        android:layout_height="56dp"
+        android:layout_marginTop="16dp"
+        android:text="RETURN TO DASHBOARD"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:background="@drawable/bg_glass_card" />
 
 </LinearLayout>

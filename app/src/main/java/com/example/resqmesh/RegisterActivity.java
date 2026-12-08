@@ -6,6 +6,8 @@ import android.os.Bundle;
 import android.util.Patterns;
 import android.widget.Button;
 import android.widget.EditText;
+import com.google.android.material.textfield.TextInputLayout;
+
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -22,6 +24,7 @@ import java.util.Map;
 public class RegisterActivity extends AppCompatActivity {
 
     private EditText etName, etEmail, etPassword, etConfirmPassword;
+    private TextInputLayout tilName, tilEmail, tilPassword, tilConfirmPassword;
     private Button btnRegister;
     private FirebaseAuth auth;
     private FirebaseFirestore firestore;
@@ -38,6 +41,10 @@ public class RegisterActivity extends AppCompatActivity {
         etEmail = findViewById(R.id.etEmail);
         etPassword = findViewById(R.id.etPassword);
         etConfirmPassword = findViewById(R.id.etConfirmPassword);
+        tilName = findViewById(R.id.tilName);
+        tilEmail = findViewById(R.id.tilEmail);
+        tilPassword = findViewById(R.id.tilPassword);
+        tilConfirmPassword = findViewById(R.id.tilConfirmPassword);
         btnRegister = findViewById(R.id.btnRegister);
 
         TextView tvGoToLogin = findViewById(R.id.tvGoToLogin);
@@ -52,23 +59,28 @@ public class RegisterActivity extends AppCompatActivity {
         String password = etPassword.getText().toString();
         String confirmPassword = etConfirmPassword.getText().toString();
 
+        tilName.setError(null);
+        tilEmail.setError(null);
+        tilPassword.setError(null);
+        tilConfirmPassword.setError(null);
+
         if (name.length() < 2 || name.length() > 80) {
-            etName.setError("Enter a valid name");
+            tilName.setError("Enter a valid name");
             return;
         }
 
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            etEmail.setError("Enter a valid email");
+            tilEmail.setError("Enter a valid email");
             return;
         }
 
         if (password.length() < 6) {
-            etPassword.setError("Password must contain at least 6 characters");
+            tilPassword.setError("Password must contain at least 6 characters");
             return;
         }
 
         if (!password.equals(confirmPassword)) {
-            etConfirmPassword.setError("Passwords do not match");
+            tilConfirmPassword.setError("Passwords do not match");
             return;
         }
 

@@ -9,7 +9,9 @@ import android.os.Bundle;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.Spinner;
+import android.widget.RadioGroup;
+import android.widget.RadioButton;
+import com.example.resqmesh.ui.SlideToArmView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -41,9 +43,10 @@ public class SOSActivity extends AppCompatActivity {
 
     private static final int LOCATION_PERMISSION_REQUEST = 1001;
 
-    private Spinner spEmergencyType;
+    private RadioGroup rgEmergencyType;
     private EditText etEmergencyMessage;
-    private Button btnSendSOS, btnCancelSOS;
+    private SlideToArmView btnSendSOS;
+    private Button btnCancelSOS;
     private TextView tvLocationStatus;
 
     private EmergencyRepository repository;
@@ -72,32 +75,13 @@ public class SOSActivity extends AppCompatActivity {
         fusedLocationClient =
                 LocationServices.getFusedLocationProviderClient(this);
 
-        spEmergencyType = findViewById(R.id.spEmergencyType);
+        rgEmergencyType = findViewById(R.id.rgEmergencyType);
         etEmergencyMessage = findViewById(R.id.etEmergencyMessage);
         btnSendSOS = findViewById(R.id.btnSendSOS);
         btnCancelSOS = findViewById(R.id.btnCancelSOS);
         tvLocationStatus = findViewById(R.id.tvLocationStatus);
 
-        String[] emergencyTypes = {
-                "Medical",
-                "Accident",
-                "Fire",
-                "Harassment",
-                "Other"
-        };
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_spinner_item,
-                emergencyTypes
-        );
-
-        adapter.setDropDownViewResource(
-                android.R.layout.simple_spinner_dropdown_item);
-
-        spEmergencyType.setAdapter(adapter);
-
-        btnSendSOS.setOnClickListener(v -> confirmSOS());
+        btnSendSOS.setOnArmListener(() -> confirmSOS());
 
         btnCancelSOS.setOnClickListener(v -> finish());
     }
@@ -122,7 +106,7 @@ public class SOSActivity extends AppCompatActivity {
 
         isSubmitting = true;
         btnSendSOS.setEnabled(false);
-        btnSendSOS.setText("PROCESSING SOS...");
+        btnSendSOS.setText("PROCESSING...");
 
         boolean fine = ContextCompat.checkSelfPermission(
                 this,
@@ -260,7 +244,9 @@ public class SOSActivity extends AppCompatActivity {
             return;
         }
 
-        String type = spEmergencyType.getSelectedItem().toString();
+        int selectedId = rgEmergencyType.getCheckedRadioButtonId();
+        RadioButton selectedButton = findViewById(selectedId);
+        String type = selectedButton != null ? selectedButton.getText().toString() : "Other";
 
         String message = etEmergencyMessage.getText()
                 .toString().trim();
@@ -295,7 +281,7 @@ public class SOSActivity extends AppCompatActivity {
 
                         isSubmitting = false;
                         btnSendSOS.setEnabled(true);
-                        btnSendSOS.setText("SEND EMERGENCY SOS");
+                        btnSendSOS.setText("SLIDE TO ARM");
 
                         tvLocationStatus.setText(
                                 "Emergency saved locally. Cloud synchronization has been queued.");
@@ -321,7 +307,7 @@ public class SOSActivity extends AppCompatActivity {
 
                         isSubmitting = false;
                         btnSendSOS.setEnabled(true);
-                        btnSendSOS.setText("SEND EMERGENCY SOS");
+                        btnSendSOS.setText("SLIDE TO ARM");
 
                         Toast.makeText(
                                 SOSActivity.this,

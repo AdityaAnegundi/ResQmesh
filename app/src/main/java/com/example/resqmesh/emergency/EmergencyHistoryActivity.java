@@ -93,8 +93,9 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
         card.setPadding(dp(18), dp(17), dp(18), dp(17));
 
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(23, 33, 46));
-        background.setCornerRadius(dp(15));
+        background.setColor(Color.parseColor("#131B26"));
+        background.setStroke(dp(1), Color.parseColor("#1E293B"));
+        background.setCornerRadius(dp(12));
 
         card.setBackground(background);
 
@@ -109,16 +110,17 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
 
         TextView title = new TextView(this);
         title.setText(emergency.type.toUpperCase(Locale.ROOT));
-        title.setTextColor(Color.rgb(240, 68, 82));
-        title.setTextSize(17);
-        title.setTypeface(null, Typeface.BOLD);
+        title.setTextColor(Color.parseColor("#FF1E3C"));
+        title.setTextSize(16);
+        title.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
 
         card.addView(title);
 
         TextView message = new TextView(this);
         message.setText(emergency.message);
-        message.setTextColor(Color.WHITE);
+        message.setTextColor(Color.parseColor("#F8FAFC"));
         message.setTextSize(14);
+        message.setTypeface(Typeface.MONOSPACE);
         message.setPadding(0, dp(10), 0, dp(10));
 
         card.addView(message);
@@ -132,8 +134,9 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
                 ).format(new Date(emergency.timestamp));
 
         date.setText("Date: " + formattedDate);
-        date.setTextColor(Color.LTGRAY);
-        date.setTextSize(12);
+        date.setTextColor(Color.parseColor("#94A3B8"));
+        date.setTextSize(10);
+        date.setTypeface(Typeface.MONOSPACE);
 
         card.addView(date);
 
@@ -153,9 +156,10 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
             location.setText("Location: Not available");
         }
 
-        location.setTextColor(Color.LTGRAY);
-        location.setTextSize(12);
-        location.setPadding(0, dp(8), 0, dp(8));
+        location.setTextColor(Color.parseColor("#00F0FF"));
+        location.setTextSize(10);
+        location.setTypeface(Typeface.MONOSPACE);
+        location.setPadding(0, dp(4), 0, dp(8));
 
         card.addView(location);
 
@@ -169,11 +173,12 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
 
         status.setTextColor(
                 emergency.syncStatus
-                        ? Color.rgb(45, 210, 145)
-                        : Color.rgb(255, 190, 75)
+                        ? Color.parseColor("#10B981")
+                        : Color.parseColor("#FFB020")
         );
 
-        status.setTextSize(12);
+        status.setTextSize(10);
+        status.setTypeface(Typeface.MONOSPACE);
 
         card.addView(status);
 

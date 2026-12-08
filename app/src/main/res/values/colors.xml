@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!-- SIGNAL ZERO Palette -->
+    <color name="obsidian_abyss">#05070A</color>
+    <color name="elevated_surface">#0D1219</color>
+    <color name="glass_card">#131B26</color>
+    <color name="border_hairline">#1E293B</color>
+
+    <color name="cyber_cyan">#00F0FF</color>
+    <color name="hyper_crimson">#FF1E3C</color>
+    <color name="warning_amber">#FFB020</color>
+    <color name="emerald_success">#10B981</color>
+
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_hint">#475569</color>
 </resources>

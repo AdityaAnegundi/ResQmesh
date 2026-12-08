@@ -1,9 +1,10 @@
-
+<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#0B1018">
+    android:background="@color/obsidian_abyss">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -16,96 +17,114 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="55dp"
-            android:text="ResQMesh"
-            android:textColor="#FFFFFF"
+            android:text="SIGNAL ZERO"
+            android:textColor="@color/text_primary"
             android:textSize="34sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="CAMPUS SAFETY NETWORK"
-            android:textColor="#F04452"
-            android:textSize="12sp"
+            android:text="AUTHENTICATION REQUIRED"
+            android:textColor="@color/cyber_cyan"
+            android:textSize="10sp"
+            android:fontFamily="monospace"
             android:letterSpacing="0.15" />
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="65dp"
-            android:text="Welcome Back"
-            android:textColor="#FFFFFF"
-            android:textSize="29sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="64dp"
+            android:background="@drawable/bg_glass_card"
+            android:orientation="vertical"
+            android:padding="24dp">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Sign in to access your campus safety network."
-            android:textColor="#9AA4B2"
-            android:textSize="14sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="SECURE LOGIN"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:fontFamily="monospace"
+                android:textStyle="bold"
+                android:layout_marginBottom="16dp"/>
 
-        <EditText
-            android:id="@+id/etEmail"
-            android:layout_width="match_parent"
-            android:layout_height="58dp"
-            android:layout_marginTop="35dp"
-            android:padding="16dp"
-            android:hint="Email address"
-            android:inputType="textEmailAddress"
-            android:autofillHints="emailAddress"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#8892A0"
-            android:backgroundTint="#596579" />
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilEmail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                app:boxStrokeColor="@color/cyber_cyan"
+                app:hintTextColor="@color/cyber_cyan">
 
-        <EditText
-            android:id="@+id/etPassword"
-            android:layout_width="match_parent"
-            android:layout_height="58dp"
-            android:layout_marginTop="18dp"
-            android:padding="16dp"
-            android:hint="Password"
-            android:inputType="textPassword"
-            android:autofillHints="password"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#8892A0"
-            android:backgroundTint="#596579" />
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etEmail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Email Address"
+                    android:inputType="textEmailAddress"
+                    android:textColor="@color/text_primary"
+                    android:fontFamily="monospace"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
 
-        <TextView
-            android:id="@+id/tvForgotPassword"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginTop="15dp"
-            android:padding="5dp"
-            android:text="Forgot password?"
-            android:textColor="#F04452"
-            android:textSize="14sp"
-            android:clickable="true"
-            android:focusable="true" />
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilPassword"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                app:passwordToggleEnabled="true"
+                app:boxStrokeColor="@color/cyber_cyan"
+                app:hintTextColor="@color/cyber_cyan">
 
-        <Button
-            android:id="@+id/btnLogin"
-            android:layout_width="match_parent"
-            android:layout_height="58dp"
-            android:layout_marginTop="25dp"
-            android:text="SIGN IN"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            android:backgroundTint="#E53945" />
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etPassword"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Password"
+                    android:inputType="textPassword"
+                    android:textColor="@color/text_primary"
+                    android:fontFamily="monospace"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                android:id="@+id/tvForgotPassword"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="16dp"
+                android:text="FORGOT PASSWORD?"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:fontFamily="monospace"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <Button
+                android:id="@+id/btnLogin"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="32dp"
+                android:text="AUTHORIZE"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:fontFamily="monospace"
+                android:background="@drawable/btn_cyber_cyan" />
+
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvCreateAccount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="30dp"
+            android:layout_marginTop="32dp"
             android:padding="12dp"
-            android:text="New to ResQMesh? Create account"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:text="NEW PERSONNEL? ENLIST HERE"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:fontFamily="monospace"
             android:clickable="true"
             android:focusable="true" />
 
@@ -113,9 +132,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="35dp"
-            android:text="YOUR SAFETY. OUR PRIORITY."
-            android:textColor="#687385"
-            android:textSize="11sp" />
+            android:text="END-TO-END ENCRYPTED MESH"
+            android:textColor="@color/text_hint"
+            android:textSize="10sp"
+            android:fontFamily="monospace" />
 
     </LinearLayout>
 </ScrollView>
