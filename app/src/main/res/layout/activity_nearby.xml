@@ -51,7 +51,7 @@
             android:paddingTop="8dp"
             android:paddingBottom="24dp">
 
-            <!-- Smoked Bordeaux Card Displaying Live SignalWaveformView -->
+            <!-- Smoked Bordeaux Card Displaying Live Waveform / Mesh Topology -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -59,19 +59,63 @@
                 android:orientation="vertical"
                 android:padding="18dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="P2P Mesh Telemetry"
-                    android:textColor="@color/text_ivory"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="P2P Mesh Telemetry"
+                        android:textColor="@color/text_ivory"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tabLiveWaveform"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_pill_accent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="Live Radar"
+                        android:textColor="@color/text_ivory"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tabMeshTopology"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_pill_neutral_bordeaux"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="Mesh Topology"
+                        android:textColor="@color/text_taupe"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <com.example.resqmesh.ui.SignalWaveformView
                     android:id="@+id/waveformNearby"
                     android:layout_width="match_parent"
                     android:layout_height="88dp"
                     android:layout_marginTop="12dp" />
+
+                <com.example.resqmesh.ui.MeshTopologyView
+                    android:id="@+id/meshTopologyView"
+                    android:layout_width="match_parent"
+                    android:layout_height="185dp"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tvNearbyStatus"
@@ -84,6 +128,20 @@
                     android:paddingVertical="8dp"
                     android:text="Status: Standby"
                     android:textColor="@color/text_ivory"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnSimulateRelay"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_pill_soft_coral"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Run Mesh Relay Simulation"
+                    android:textColor="@color/accent_champagne"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>

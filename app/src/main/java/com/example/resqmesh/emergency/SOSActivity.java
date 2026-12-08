@@ -27,6 +27,8 @@ import com.example.resqmesh.LoginActivity;
 import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
+import com.example.resqmesh.data.MedicalProfileStore;
+import com.example.resqmesh.security.PacketCryptoEngine;
 import com.example.resqmesh.ui.SignalWaveformView;
 import com.example.resqmesh.ui.SosCircleTriggerView;
 import com.google.android.gms.location.FusedLocationProviderClient;
@@ -53,12 +55,17 @@ public class SOSActivity extends AppCompatActivity {
     private TextView tvSosTimer;
     private TextView tvLocationStatus;
     private TextView tvTriggerHint;
+    private TextView btnToggleStrobe;
+    private TextView btnToggleSiren;
+    private TextView btnOfflineSms;
     private SignalWaveformView waveformSos;
 
     private EmergencyRepository repository;
     private FusedLocationProviderClient fusedLocationClient;
     private FirebaseAuth auth;
     private CancellationTokenSource locationCancellationToken;
+    private HardwareAlertController hardwareAlertController;
+    private MedicalProfileStore medicalProfileStore;
 
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private long activeStartMs = 0L;
@@ -95,6 +102,8 @@ public class SOSActivity extends AppCompatActivity {
         setContentView(R.layout.activity_sos);
 
         repository = new EmergencyRepository(this);
+        hardwareAlertController = new HardwareAlertController(this);
+        medicalProfileStore = new MedicalProfileStore(this);
 
         fusedLocationClient =
                 LocationServices.getFusedLocationProviderClient(this);
@@ -106,6 +115,9 @@ public class SOSActivity extends AppCompatActivity {
         tvSosTimer = findViewById(R.id.tvSosTimer);
         tvLocationStatus = findViewById(R.id.tvLocationStatus);
         tvTriggerHint = findViewById(R.id.tvTriggerHint);
+        btnToggleStrobe = findViewById(R.id.btnToggleStrobe);
+        btnToggleSiren = findViewById(R.id.btnToggleSiren);
+        btnOfflineSms = findViewById(R.id.btnOfflineSms);
         waveformSos = findViewById(R.id.waveformSos);
 
         waveformSos.setCompactMode(false);
@@ -115,6 +127,94 @@ public class SOSActivity extends AppCompatActivity {
 
         btnSosBack.setOnClickListener(v -> finish());
         btnSosCircleTrigger.setOnClickListener(v -> toggleSosDispatch());
+        btnToggleStrobe.setOnClickListener(v -> toggleStrobe());
+        btnToggleSiren.setOnClickListener(v -> toggleSiren());
+        btnOfflineSms.setOnClickListener(v -> triggerOfflineSms());
+    }
+
+    private void toggleStrobe() {
+        if (hardwareAlertController.isStrobeRunning()) {
+            hardwareAlertController.stopStrobe();
+            updateHardwarePillState(btnToggleStrobe, false, "SOS Strobe");
+        } else {
+            boolean started = hardwareAlertController.startStrobe();
+            if (started) {
+                updateHardwarePillState(btnToggleStrobe, true, "Strobe ON");
+            } else {
+                updateHardwarePillState(btnToggleStrobe, false, "SOS Strobe");
+                Toast.makeText(this, "Camera flash unit unavailable on this device.", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void toggleSiren() {
+        if (hardwareAlertController.isSirenRunning()) {
+            hardwareAlertController.stopSiren();
+            updateHardwarePillState(btnToggleSiren, false, "Acoustic Siren");
+        } else {
+            hardwareAlertController.startSiren();
+            updateHardwarePillState(btnToggleSiren, true, "Siren ON");
+        }
+    }
+
+    private void updateHardwarePillState(TextView pill, boolean active, String label) {
+        pill.setText(label);
+        if (active) {
+            pill.setBackgroundResource(R.drawable.bg_pill_accent);
+            pill.setTextColor(ContextCompat.getColor(this, R.color.text_ivory));
+        } else {
+            pill.setBackgroundResource(R.drawable.bg_pill_neutral_bordeaux);
+            pill.setTextColor(ContextCompat.getColor(this, R.color.text_taupe));
+        }
+    }
+
+    private void triggerOfflineSms() {
+        String type = getSelectedCategory();
+        MedicalProfileStore.MedicalProfile ice = medicalProfileStore.loadProfile();
+        String tempId = UUID.randomUUID().toString();
+        long now = System.currentTimeMillis();
+
+        boolean hasLocPerm = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+
+        if (!hasLocPerm) {
+            launchSmsWithCoords(type, tempId, now, null, null, ice);
+            return;
+        }
+
+        try {
+            fusedLocationClient.getLastLocation().addOnCompleteListener(task -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                Location loc = task.isSuccessful() ? task.getResult() : null;
+                Double lat = loc != null ? loc.getLatitude() : null;
+                Double lon = loc != null ? loc.getLongitude() : null;
+                launchSmsWithCoords(type, tempId, now, lat, lon, ice);
+            });
+        } catch (SecurityException e) {
+            launchSmsWithCoords(type, tempId, now, null, null, ice);
+        }
+    }
+
+    private void launchSmsWithCoords(
+            String type,
+            String eventId,
+            long timestamp,
+            Double lat,
+            Double lon,
+            MedicalProfileStore.MedicalProfile ice) {
+        String fullHash = PacketCryptoEngine.computeSignature(eventId, type, lat, lon, timestamp);
+        String shortSig = PacketCryptoEngine.shortSignature(fullHash);
+        String body = HardwareAlertController.buildOfflineSmsBody(
+                type, shortSig, lat, lon, ice.bloodGroup);
+
+        boolean opened = HardwareAlertController.openOfflineSmsComposer(this, ice.emergencyContact, body);
+        if (!opened) {
+            Toast.makeText(this, "No SMS app available on this device.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void applyPreselectedCategory(Intent intent) {
@@ -144,6 +244,12 @@ public class SOSActivity extends AppCompatActivity {
             default:
                 break;
         }
+    }
+
+    private String getSelectedCategory() {
+        int selectedId = cgEmergencyType.getCheckedChipId();
+        Chip selectedChip = findViewById(selectedId);
+        return selectedChip != null ? selectedChip.getText().toString() : "Other";
     }
 
     private void toggleSosDispatch() {
@@ -333,16 +439,23 @@ public class SOSActivity extends AppCompatActivity {
             return;
         }
 
-        int selectedId = cgEmergencyType.getCheckedChipId();
-        Chip selectedChip = findViewById(selectedId);
-        String type = selectedChip != null ? selectedChip.getText().toString() : "Other";
+        String type = getSelectedCategory();
 
-        String message = etEmergencyMessage.getText() != null
+        String rawMessage = etEmergencyMessage.getText() != null
                 ? etEmergencyMessage.getText().toString().trim()
                 : "";
 
-        if (message.isEmpty()) {
-            message = "Emergency assistance requested.";
+        if (rawMessage.isEmpty()) {
+            rawMessage = "Emergency assistance requested.";
+        }
+
+        MedicalProfileStore.MedicalProfile ice = medicalProfileStore.loadProfile();
+        String iceSummary = ice.buildIceSummary();
+        String message = iceSummary.isEmpty()
+                ? rawMessage
+                : rawMessage + " [" + iceSummary + "]";
+        if (message.length() > 500) {
+            message = message.substring(0, 500);
         }
 
         Emergency emergency = new Emergency(
@@ -380,8 +493,10 @@ public class SOSActivity extends AppCompatActivity {
                         btnSosCircleTrigger.setActive(false);
                         waveformSos.setEmergencyColor(false);
 
+                        String shortSig = PacketCryptoEngine.shortSignature(
+                                PacketCryptoEngine.computeSignature(emergency));
                         tvSosTimer.setText("SENT");
-                        tvTriggerHint.setText("Saved locally • Cloud sync queued");
+                        tvTriggerHint.setText("Saved locally • SHA-256: " + shortSig);
                         tvLocationStatus.setText(
                                 latitude != null && longitude != null
                                         ? String.format(Locale.US, "GPS LOCKED: %.5f, %.5f", latitude, longitude)
@@ -397,7 +512,8 @@ public class SOSActivity extends AppCompatActivity {
                         new AlertDialog.Builder(SOSActivity.this)
                                 .setTitle("SOS Recorded")
                                 .setMessage(
-                                        "Your emergency record has been saved on this device. Cloud synchronization is queued."
+                                        "Your signed emergency record (" + shortSig
+                                                + ") has been saved on this device. Cloud synchronization is queued."
                                 )
                                 .setPositiveButton("OK", (dialog, which) ->
                                         finish())
@@ -456,10 +572,27 @@ public class SOSActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPause() {
+        if (hardwareAlertController != null) {
+            hardwareAlertController.release();
+        }
+        if (btnToggleStrobe != null) {
+            updateHardwarePillState(btnToggleStrobe, false, "SOS Strobe");
+        }
+        if (btnToggleSiren != null) {
+            updateHardwarePillState(btnToggleSiren, false, "Acoustic Siren");
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         timerHandler.removeCallbacksAndMessages(null);
         if (locationCancellationToken != null) {
             locationCancellationToken.cancel();
+        }
+        if (hardwareAlertController != null) {
+            hardwareAlertController.release();
         }
         super.onDestroy();
     }

@@ -1,6 +1,8 @@
 package com.example.resqmesh;
 
 import com.example.resqmesh.data.Emergency;
+import com.example.resqmesh.emergency.HardwareAlertController;
+import com.example.resqmesh.security.PacketCryptoEngine;
 
 import org.junit.Test;
 
@@ -21,7 +23,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * Automated JVM unit tests for ResQMesh Emergency model, SOS JSON packet validation,
- * GPS bounds, packet size limits, and deterministic duplicate ID generation.
+ * PacketCryptoEngine SHA-256 determinism & tamper detection, and Morse SOS timing sequence.
  */
 public class ResQMeshUnitTest {
 
@@ -84,6 +86,107 @@ public class ResQMeshUnitTest {
     }
 
     @Test
+    public void packetCryptoEngine_sha256IsDeterministicAndVerifies() {
+        Emergency emergency = new Emergency(
+                "evt-sha-001",
+                "uid-001",
+                "Medical",
+                "Urgent triage",
+                28.613900,
+                77.209000,
+                1765218000000L,
+                "ACTIVE",
+                false,
+                "ANDROID_APP"
+        );
+
+        String sig1 = PacketCryptoEngine.computeSignature(emergency);
+        String sig2 = PacketCryptoEngine.computeSignature(
+                "evt-sha-001", "Medical", 28.613900, 77.209000, 1765218000000L);
+
+        assertNotNull(sig1);
+        assertEquals(64, sig1.length());
+        assertEquals(sig1, sig2);
+        assertTrue(PacketCryptoEngine.verifySignature(emergency, sig1));
+        assertEquals(12, PacketCryptoEngine.shortSignature(sig1).length());
+    }
+
+    @Test
+    public void packetCryptoEngine_detectsCoordinateAndFieldTampering() {
+        long ts = 1765218000000L;
+        Emergency original = new Emergency(
+                "evt-tamper-1",
+                "uid-1",
+                "Fire",
+                "Fire alarm",
+                12.971600,
+                77.594600,
+                ts,
+                "ACTIVE",
+                false,
+                "ANDROID_APP"
+        );
+        String originalHash = PacketCryptoEngine.computeSignature(original);
+
+        // Tamper latitude slightly
+        Emergency tamperedLat = new Emergency(
+                "evt-tamper-1", "uid-1", "Fire", "Fire alarm",
+                12.971605, 77.594600, ts, "ACTIVE", false, "ANDROID_APP"
+        );
+        assertFalse(PacketCryptoEngine.verifySignature(tamperedLat, originalHash));
+
+        // Tamper type
+        Emergency tamperedType = new Emergency(
+                "evt-tamper-1", "uid-1", "Other", "Fire alarm",
+                12.971600, 77.594600, ts, "ACTIVE", false, "ANDROID_APP"
+        );
+        assertFalse(PacketCryptoEngine.verifySignature(tamperedType, originalHash));
+
+        // Tamper timestamp
+        Emergency tamperedTs = new Emergency(
+                "evt-tamper-1", "uid-1", "Fire", "Fire alarm",
+                12.971600, 77.594600, ts + 1L, "ACTIVE", false, "ANDROID_APP"
+        );
+        assertFalse(PacketCryptoEngine.verifySignature(tamperedTs, originalHash));
+    }
+
+    @Test
+    public void morseSosSequence_matchesStandardDotsDashesAndTiming() {
+        HardwareAlertController.MorseStep[] steps = HardwareAlertController.getMorseSosSequence();
+        assertEquals(18, steps.length); // 9 ON pulses + 9 OFF gaps
+
+        int[] onPulses = new int[9];
+        int pulseIdx = 0;
+        for (int i = 0; i < steps.length; i++) {
+            assertTrue("Step duration must be positive", steps[i].durationMs > 0);
+            boolean expectedTorchOn = (i % 2 == 0);
+            assertEquals("Steps must alternate ON and OFF", expectedTorchOn, steps[i].torchOn);
+            if (steps[i].torchOn) {
+                onPulses[pulseIdx++] = (int) steps[i].durationMs;
+            }
+        }
+        assertEquals(9, pulseIdx);
+
+        // First 3 pulses (S): short dots
+        assertTrue(onPulses[0] == onPulses[1] && onPulses[1] == onPulses[2]);
+        // Middle 3 pulses (O): long dashes (> 2x dot duration)
+        assertTrue(onPulses[3] == onPulses[4] && onPulses[4] == onPulses[5]);
+        assertTrue(onPulses[3] >= onPulses[0] * 3);
+        // Last 3 pulses (S): short dots matching first 3
+        assertTrue(onPulses[6] == onPulses[0] && onPulses[7] == onPulses[0] && onPulses[8] == onPulses[0]);
+    }
+
+    @Test
+    public void offlineSmsBody_containsTypeSignatureGpsLinkAndBloodGroup() {
+        String body = HardwareAlertController.buildOfflineSmsBody(
+                "Medical", "A1B2C3D4E5F6", 28.613900, 77.209000, "O+");
+        assertTrue(body.contains("MEDICAL"));
+        assertTrue(body.contains("A1B2C3D4E5F6"));
+        assertTrue(body.contains("Blood: O+"));
+        assertTrue(body.contains("https://maps.google.com/?q=28.613900,77.209000"));
+    }
+
+    @Test
     public void sosJsonPacket_creationAndValidation_succeedsForAllValidTypes() {
         long now = System.currentTimeMillis();
         for (String type : VALID_TYPES) {
@@ -134,7 +237,6 @@ public class ResQMeshUnitTest {
     public void sosJsonPacket_validatesGpsBoundsAndIncompleteCoordinates() {
         long now = System.currentTimeMillis();
 
-        // Valid boundary coordinates (-90..90, -180..180)
         Emergency boundaryValid = new Emergency(
                 "evt-bounds-ok", "sender-1", "Other", "Boundary check",
                 -90.0, 180.0, now, "ACTIVE", false, "ANDROID_APP"
@@ -146,7 +248,6 @@ public class ResQMeshUnitTest {
                 now
         ));
 
-        // Null coordinates (both null) -> valid offline fallback
         Emergency nullBoth = new Emergency(
                 "evt-null-ok", "sender-1", "Accident", "No GPS",
                 null, null, now, "ACTIVE", false, "ANDROID_APP"
@@ -158,7 +259,6 @@ public class ResQMeshUnitTest {
                 now
         ));
 
-        // Out-of-range latitude (> 90)
         Emergency badLat = new Emergency(
                 "evt-bad-lat", "sender-1", "Medical", "Bad lat",
                 90.001, 10.0, now, "ACTIVE", false, "ANDROID_APP"
@@ -170,7 +270,6 @@ public class ResQMeshUnitTest {
                 now
         ));
 
-        // Out-of-range longitude (< -180)
         Emergency badLon = new Emergency(
                 "evt-bad-lon", "sender-1", "Medical", "Bad lon",
                 10.0, -180.5, now, "ACTIVE", false, "ANDROID_APP"
@@ -182,7 +281,6 @@ public class ResQMeshUnitTest {
                 now
         ));
 
-        // Incomplete coordinates (only latitude present, longitude null)
         Emergency incomplete = new Emergency(
                 "evt-incomplete", "sender-1", "Harassment", "Half GPS",
                 25.0, null, now, "ACTIVE", false, "ANDROID_APP"

@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -18,11 +19,17 @@ import com.example.resqmesh.LoginActivity;
 import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
+import com.example.resqmesh.data.MedicalProfileStore;
+import com.example.resqmesh.security.PacketCryptoEngine;
 import com.example.resqmesh.ui.SignalBarsView;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+
+import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -39,6 +46,7 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
     private SignalBarsView signalBarsHistory;
     private EmergencyRepository repository;
     private LiveData<List<Emergency>> historyLiveData;
+    private BottomSheetDialog telemetrySheet;
 
     private final Observer<List<Emergency>> historyObserver =
             this::displayHistory;
@@ -218,7 +226,89 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
         location.setTypeface(Typeface.MONOSPACE);
         card.addView(location);
 
+        TextView btnInspect = new TextView(this);
+        btnInspect.setText("Inspect Telemetry Packet");
+        btnInspect.setTextColor(ContextCompat.getColor(this, R.color.accent_champagne));
+        btnInspect.setTextSize(12);
+        btnInspect.setTypeface(Typeface.DEFAULT_BOLD);
+        btnInspect.setGravity(Gravity.CENTER);
+        btnInspect.setBackgroundResource(R.drawable.bg_pill_soft_coral);
+        btnInspect.setPadding(dp(14), dp(8), dp(14), dp(8));
+        btnInspect.setClickable(true);
+        btnInspect.setFocusable(true);
+        LinearLayout.LayoutParams inspectParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        inspectParams.topMargin = dp(12);
+        btnInspect.setLayoutParams(inspectParams);
+        btnInspect.setOnClickListener(v -> showTelemetryPacketSheet(emergency));
+        card.addView(btnInspect);
+
         return card;
+    }
+
+    private void showTelemetryPacketSheet(Emergency emergency) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (telemetrySheet != null && telemetrySheet.isShowing()) {
+            telemetrySheet.dismiss();
+        }
+
+        telemetrySheet = new BottomSheetDialog(this);
+        View sheetView = getLayoutInflater().inflate(R.layout.bottom_sheet_telemetry_packet, null);
+        telemetrySheet.setContentView(sheetView);
+
+        TextView tvSignatureBadge = sheetView.findViewById(R.id.tvSignatureBadge);
+        TextView tvHopMeta = sheetView.findViewById(R.id.tvHopMeta);
+        TextView tvTelemetryJson = sheetView.findViewById(R.id.tvTelemetryJson);
+        MaterialButton btnShareAuditLog = sheetView.findViewById(R.id.btnShareAuditLog);
+        MaterialButton btnClosePacketSheet = sheetView.findViewById(R.id.btnClosePacketSheet);
+
+        MedicalProfileStore.MedicalProfile ice = new MedicalProfileStore(this).loadProfile();
+        String formattedJson;
+        boolean verified = false;
+        try {
+            JSONObject packet = PacketCryptoEngine.buildTelemetryPacket(
+                    this, emergency, ice.bloodGroup, ice.emergencyContact);
+            String sig = packet.optString("sha256Signature", "");
+            verified = PacketCryptoEngine.verifySignature(emergency, sig);
+            formattedJson = packet.toString(2);
+            tvHopMeta.setText(String.format(
+                    Locale.US,
+                    "%s • TTL %d • HOP %d",
+                    packet.optString("protocol"),
+                    packet.optInt("ttl"),
+                    packet.optInt("hopCount")
+            ));
+        } catch (Exception e) {
+            formattedJson = "{\"error\":\"Unable to serialize packet\"}";
+        }
+
+        if (verified) {
+            tvSignatureBadge.setText("SIGNATURE VERIFIED");
+            tvSignatureBadge.setBackgroundResource(R.drawable.bg_pill_emerald_bordeaux);
+            tvSignatureBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_success));
+        } else {
+            tvSignatureBadge.setText("SIGNATURE INVALID");
+            tvSignatureBadge.setBackgroundResource(R.drawable.bg_pill_amber_bordeaux);
+            tvSignatureBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_amber));
+        }
+
+        tvTelemetryJson.setText(formattedJson);
+
+        final String auditShareBody = formattedJson;
+        btnShareAuditLog.setOnClickListener(v -> {
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/plain");
+            shareIntent.putExtra(Intent.EXTRA_SUBJECT, "ResQMesh Telemetry Audit Log");
+            shareIntent.putExtra(Intent.EXTRA_TEXT, auditShareBody);
+            startActivity(Intent.createChooser(shareIntent, "Share Audit Log"));
+        });
+
+        btnClosePacketSheet.setOnClickListener(v -> telemetrySheet.dismiss());
+        telemetrySheet.show();
     }
 
     private Chip createStatusChip(String label, int bgColorRes, int textColorRes) {
@@ -241,6 +331,14 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
     private int dp(float value) {
         return (int) (value *
                 getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (telemetrySheet != null && telemetrySheet.isShowing()) {
+            telemetrySheet.dismiss();
+        }
+        super.onDestroy();
     }
 
     private void openLogin() {

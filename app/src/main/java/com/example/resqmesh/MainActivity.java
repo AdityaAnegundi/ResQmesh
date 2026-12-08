@@ -7,6 +7,10 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationManager;
 import android.os.Bundle;
@@ -28,10 +32,16 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
 
+import com.example.resqmesh.data.EmergencyRepository;
+import com.example.resqmesh.data.MedicalProfileActivity;
+import com.example.resqmesh.data.MedicalProfileStore;
 import com.example.resqmesh.emergency.EmergencyHistoryActivity;
 import com.example.resqmesh.emergency.SOSActivity;
 import com.example.resqmesh.nearby.NearbyActivity;
+import com.example.resqmesh.security.PacketCryptoEngine;
 import com.example.resqmesh.ui.SignalWaveformView;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
@@ -41,22 +51,36 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements SensorEventListener {
 
     private static final int LOCATION_PERMISSION_REQUEST = 1002;
+    private static final float SHAKE_THRESHOLD_G = 2.4f;
+    private static final long SHAKE_WINDOW_MS = 1500L;
+    private static final long SHAKE_DEBOUNCE_MS = 220L;
 
     private FirebaseAuth auth;
+    private EmergencyRepository repository;
     private FusedLocationProviderClient fusedLocationClient;
     private CancellationTokenSource locationCancellationToken;
     private AlertDialog activeLocationDialog;
     private BottomSheetDialog sosBottomSheet;
+    private BottomSheetDialog diagnosticsSheet;
+
+    private SensorManager sensorManager;
+    private Sensor accelerometer;
+    private boolean shakeSosEnabled = false;
+    private int shakeCount = 0;
+    private long firstShakeTimeMs = 0L;
+    private long lastShakeTimeMs = 0L;
 
     private final Handler clockHandler = new Handler(Looper.getMainLooper());
     private TextView tvGhostClock;
@@ -91,7 +115,12 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_main);
 
+        repository = new EmergencyRepository(this);
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensorManager != null) {
+            accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        }
 
         TextView tvGreeting = findViewById(R.id.tvGreeting);
         ImageButton btnProfile = findViewById(R.id.btnProfile);
@@ -102,6 +131,10 @@ public class MainActivity extends AppCompatActivity {
         SignalWaveformView waveformDashboard = findViewById(R.id.waveformDashboard);
         tvDashboardGpsBadge = findViewById(R.id.tvDashboardGpsBadge);
         tvDashboardGpsStatus = findViewById(R.id.tvDashboardGpsStatus);
+
+        View btnQuickMedicalVault = findViewById(R.id.btnQuickMedicalVault);
+        View btnQuickDiagnostics = findViewById(R.id.btnQuickDiagnostics);
+        MaterialSwitch switchShakeSos = findViewById(R.id.switchShakeSos);
 
         View navNearby = findViewById(R.id.navNearby);
         View navHistory = findViewById(R.id.navHistory);
@@ -141,6 +174,27 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, NearbyActivity.class)));
 
         cardNearbyGps.setOnClickListener(v -> openLocationTelemetry());
+
+        btnQuickMedicalVault.setOnClickListener(v ->
+                startActivity(new Intent(this, MedicalProfileActivity.class)));
+
+        btnQuickDiagnostics.setOnClickListener(v -> showDiagnosticsSheet());
+
+        switchShakeSos.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            shakeSosEnabled = isChecked;
+            if (isChecked) {
+                if (accelerometer == null) {
+                    buttonView.setChecked(false);
+                    shakeSosEnabled = false;
+                    showMessage("Accelerometer sensor unavailable on this device.");
+                    return;
+                }
+                registerShakeListener();
+                showMessage("Shake-to-SOS armed (3 strong shakes within 1.5s).");
+            } else {
+                unregisterShakeListener();
+            }
+        });
 
         navNearby.setOnClickListener(v ->
                 startActivity(new Intent(this, NearbyActivity.class)));
@@ -201,6 +255,85 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (shakeSosEnabled) {
+            registerShakeListener();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterShakeListener();
+        super.onPause();
+    }
+
+    private void registerShakeListener() {
+        if (sensorManager != null && accelerometer != null) {
+            sensorManager.unregisterListener(this);
+            sensorManager.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_UI);
+        }
+    }
+
+    private void unregisterShakeListener() {
+        if (sensorManager != null) {
+            sensorManager.unregisterListener(this);
+        }
+        shakeCount = 0;
+        firstShakeTimeMs = 0L;
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (!shakeSosEnabled || event.sensor.getType() != Sensor.TYPE_ACCELEROMETER) {
+            return;
+        }
+        float gx = event.values[0] / SensorManager.GRAVITY_EARTH;
+        float gy = event.values[1] / SensorManager.GRAVITY_EARTH;
+        float gz = event.values[2] / SensorManager.GRAVITY_EARTH;
+        float gForce = (float) Math.sqrt(gx * gx + gy * gy + gz * gz);
+
+        if (gForce < SHAKE_THRESHOLD_G) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (now - lastShakeTimeMs < SHAKE_DEBOUNCE_MS) {
+            return;
+        }
+        lastShakeTimeMs = now;
+
+        if (shakeCount == 0 || (now - firstShakeTimeMs) > SHAKE_WINDOW_MS) {
+            shakeCount = 1;
+            firstShakeTimeMs = now;
+            return;
+        }
+
+        shakeCount++;
+        if (shakeCount >= 3) {
+            shakeCount = 0;
+            firstShakeTimeMs = 0L;
+            if (ivHeroSosOrb != null) {
+                ivHeroSosOrb.performHapticFeedback(
+                        HapticFeedbackConstants.LONG_PRESS,
+                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                );
+            }
+            if (isGhostMode) {
+                setGhostModeEnabled(false);
+                startActivity(new Intent(MainActivity.this, SOSActivity.class));
+            } else {
+                showSosBottomSheet();
+            }
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        // No-op
+    }
+
     private void startHeroBreathingAnimation() {
         if (ivHeroSosOrb == null) {
             return;
@@ -222,7 +355,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (sosBottomSheet != null && sosBottomSheet.isShowing()) {
-            sosBottomSheet.dismiss();
+            return;
         }
 
         sosBottomSheet = new BottomSheetDialog(this);
@@ -246,6 +379,137 @@ public class MainActivity extends AppCompatActivity {
 
         btnCancelBottomSheet.setOnClickListener(v -> sosBottomSheet.dismiss());
         sosBottomSheet.show();
+    }
+
+    private void showDiagnosticsSheet() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (diagnosticsSheet != null && diagnosticsSheet.isShowing()) {
+            diagnosticsSheet.dismiss();
+        }
+
+        diagnosticsSheet = new BottomSheetDialog(this);
+        View sheetView = getLayoutInflater().inflate(R.layout.bottom_sheet_diagnostics, null);
+        diagnosticsSheet.setContentView(sheetView);
+
+        TextView tvDiagReport = sheetView.findViewById(R.id.tvDiagReport);
+        MaterialButton btnCloseDiagnostics = sheetView.findViewById(R.id.btnCloseDiagnostics);
+        btnCloseDiagnostics.setOnClickListener(v -> diagnosticsSheet.dismiss());
+
+        FirebaseUser user = auth.getCurrentUser();
+        String uid = user != null ? user.getUid() : "";
+        String authStatus = (user != null && user.isEmailVerified())
+                ? "VERIFIED (" + (user.getEmail() != null ? user.getEmail() : uid) + ")"
+                : "UNVERIFIED";
+
+        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        boolean gpsProviderOn = lm != null && lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        boolean finePerm = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        String gpsSummary = (gpsProviderOn ? "ENABLED" : "OFF")
+                + " | Perm: " + (finePerm ? "GRANTED" : "MISSING");
+
+        String accelSummary = accelerometer != null
+                ? "READY (" + accelerometer.getName() + ")"
+                : "UNAVAILABLE";
+
+        PacketCryptoEngine.TelemetrySnapshot telemetry = PacketCryptoEngine.captureTelemetry(this);
+        String batterySummary = (telemetry.batteryPercent >= 0 ? telemetry.batteryPercent + "%" : "N/A")
+                + (telemetry.isCharging ? " (Charging)" : "")
+                + " | Net: " + telemetry.networkTransport;
+
+        MedicalProfileStore.MedicalProfile ice = new MedicalProfileStore(this).loadProfile();
+        String iceSummary = ice.isConfigured() ? ice.buildIceSummary() : "NOT CONFIGURED";
+
+        renderDiagnosticsText(tvDiagReport, authStatus, "Querying...", "Checking...",
+                gpsSummary, accelSummary, batterySummary, iceSummary);
+
+        if (repository != null && !uid.isEmpty()) {
+            repository.getEmergencyCount(uid, new EmergencyRepository.Callback<Integer>() {
+                @Override
+                public void onSuccess(Integer count) {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    String syncQueueState = checkWorkManagerState(uid);
+                    renderDiagnosticsText(
+                            tvDiagReport,
+                            authStatus,
+                            count + " local records",
+                            syncQueueState,
+                            gpsSummary,
+                            accelSummary,
+                            batterySummary,
+                            iceSummary
+                    );
+                }
+
+                @Override
+                public void onError(Exception error) {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    renderDiagnosticsText(
+                            tvDiagReport,
+                            authStatus,
+                            "Error reading Room DB",
+                            checkWorkManagerState(uid),
+                            gpsSummary,
+                            accelSummary,
+                            batterySummary,
+                            iceSummary
+                    );
+                }
+            });
+        }
+
+        diagnosticsSheet.show();
+    }
+
+    private String checkWorkManagerState(String uid) {
+        try {
+            List<WorkInfo> infos = WorkManager.getInstance(this)
+                    .getWorkInfosForUniqueWork("resqmesh_emergency_sync_" + uid)
+                    .get();
+            if (infos == null || infos.isEmpty()) {
+                return "IDLE (No pending work)";
+            }
+            WorkInfo latest = infos.get(0);
+            return latest.getState().name();
+        } catch (Exception e) {
+            return "READY";
+        }
+    }
+
+    private void renderDiagnosticsText(
+            TextView tv,
+            String authStatus,
+            String roomCount,
+            String workState,
+            String gpsSummary,
+            String accelSummary,
+            String batterySummary,
+            String iceSummary) {
+        tv.setText(String.format(
+                Locale.US,
+                "FIREBASE AUTH : %s\n"
+                        + "ROOM DATABASE : %s\n"
+                        + "SYNC WORKER   : %s\n"
+                        + "GPS PROVIDER  : %s\n"
+                        + "ACCELEROMETER : %s\n"
+                        + "BATTERY & NET : %s\n"
+                        + "ICE MEDICAL   : %s\n"
+                        + "PROTOCOL      : %s",
+                authStatus,
+                roomCount,
+                workState,
+                gpsSummary,
+                accelSummary,
+                batterySummary,
+                iceSummary,
+                PacketCryptoEngine.PROTOCOL_VERSION
+        ));
     }
 
     private void setGhostModeEnabled(boolean enabled) {
@@ -458,6 +722,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        unregisterShakeListener();
         clockHandler.removeCallbacksAndMessages(null);
         if (heroBreathAnimator != null) {
             heroBreathAnimator.cancel();
@@ -471,6 +736,9 @@ public class MainActivity extends AppCompatActivity {
         }
         if (sosBottomSheet != null && sosBottomSheet.isShowing()) {
             sosBottomSheet.dismiss();
+        }
+        if (diagnosticsSheet != null && diagnosticsSheet.isShowing()) {
+            diagnosticsSheet.dismiss();
         }
         dismissLocationDialog();
         super.onDestroy();
@@ -486,15 +754,19 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String email = user.getEmail() != null ? user.getEmail() : "Unknown";
+        MedicalProfileStore.MedicalProfile ice = new MedicalProfileStore(this).loadProfile();
+        String iceLine = ice.isConfigured() ? "\nICE Vault: " + ice.buildIceSummary() : "\nICE Vault: Not configured";
 
         new AlertDialog.Builder(this)
-                .setTitle("My Profile")
+                .setTitle("Responder Profile")
                 .setMessage(
                         "Email: " + email +
                                 "\nEmail verified: " + user.isEmailVerified() +
-                                "\n\nDo you want to sign out?"
+                                iceLine
                 )
-                .setNegativeButton("Cancel", (dialog, which) ->
+                .setNeutralButton("ICE Medical ID", (dialog, which) ->
+                        startActivity(new Intent(this, MedicalProfileActivity.class)))
+                .setNegativeButton("Close", (dialog, which) ->
                         dialog.dismiss())
                 .setPositiveButton("Log Out", (dialog, which) -> {
                     auth.signOut();

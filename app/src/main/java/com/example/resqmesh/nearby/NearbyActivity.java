@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -41,7 +42,10 @@ import com.example.resqmesh.LoginActivity;
 import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
+import com.example.resqmesh.data.MedicalProfileStore;
 import com.example.resqmesh.emergency.EmergencySyncWorker;
+import com.example.resqmesh.security.PacketCryptoEngine;
+import com.example.resqmesh.ui.MeshTopologyView;
 import com.example.resqmesh.ui.SignalWaveformView;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.nearby.Nearby;
@@ -95,6 +99,9 @@ public class NearbyActivity extends AppCompatActivity {
     private LinearLayout deviceContainer;
     private Button btnSend;
     private SignalWaveformView waveformNearby;
+    private MeshTopologyView meshTopologyView;
+    private TextView tabLiveWaveform;
+    private TextView tabMeshTopology;
 
     private static final class PeerCard {
         final MaterialCardView card;
@@ -349,10 +356,19 @@ public class NearbyActivity extends AppCompatActivity {
         tvReceived = findViewById(R.id.tvReceivedMessage);
         deviceContainer = findViewById(R.id.deviceContainer);
         waveformNearby = findViewById(R.id.waveformNearby);
+        meshTopologyView = findViewById(R.id.meshTopologyView);
+        tabLiveWaveform = findViewById(R.id.tabLiveWaveform);
+        tabMeshTopology = findViewById(R.id.tabMeshTopology);
+        TextView btnSimulateRelay = findViewById(R.id.btnSimulateRelay);
+
         if (waveformNearby != null) {
             waveformNearby.setCompactMode(false);
             waveformNearby.setActive(false);
         }
+
+        tabLiveWaveform.setOnClickListener(v -> showTelemetryTab(false));
+        tabMeshTopology.setOnClickListener(v -> showTelemetryTab(true));
+        btnSimulateRelay.setOnClickListener(v -> runMeshRelaySimulation());
 
         Button btnAdvertise = findViewById(R.id.btnAdvertise);
         Button btnDiscover = findViewById(R.id.btnDiscover);
@@ -762,8 +778,55 @@ public class NearbyActivity extends AppCompatActivity {
         });
     }
 
+    private void showTelemetryTab(boolean showTopology) {
+        if (waveformNearby != null) {
+            waveformNearby.setVisibility(showTopology ? View.GONE : View.VISIBLE);
+        }
+        if (meshTopologyView != null) {
+            meshTopologyView.setVisibility(showTopology ? View.VISIBLE : View.GONE);
+            meshTopologyView.setRealPeerCount(connectedEndpoints.size());
+        }
+        if (tabLiveWaveform != null && tabMeshTopology != null) {
+            tabLiveWaveform.setBackgroundResource(
+                    showTopology ? R.drawable.bg_pill_neutral_bordeaux : R.drawable.bg_pill_accent);
+            tabLiveWaveform.setTextColor(ContextCompat.getColor(
+                    this, showTopology ? R.color.text_taupe : R.color.text_ivory));
+
+            tabMeshTopology.setBackgroundResource(
+                    showTopology ? R.drawable.bg_pill_accent : R.drawable.bg_pill_neutral_bordeaux);
+            tabMeshTopology.setTextColor(ContextCompat.getColor(
+                    this, showTopology ? R.color.text_ivory : R.color.text_taupe));
+        }
+    }
+
+    private void runMeshRelaySimulation() {
+        showTelemetryTab(true);
+        if (meshTopologyView == null) {
+            return;
+        }
+        meshTopologyView.setRealPeerCount(connectedEndpoints.size());
+        tvStatus.setText("Simulating multi-hop RESQMESH-V2 packet relay...");
+        meshTopologyView.startRelaySimulation((totalHops, simulatedLatencyMs) -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            String simReport = String.format(
+                    Locale.US,
+                    "MESH RELAY SIMULATION COMPLETE\nRoute: Local Device -> Relay Node B -> Security Hub\nHops: %d | Protocol: %s | Est. Latency: %d ms",
+                    totalHops,
+                    PacketCryptoEngine.PROTOCOL_VERSION,
+                    simulatedLatencyMs
+            );
+            tvReceived.setText(simReport);
+            tvStatus.setText("Relay simulation complete (" + simulatedLatencyMs + " ms)");
+        });
+    }
+
     private void updateConnectedUI() {
         btnSend.setEnabled(!connectedEndpoints.isEmpty());
+        if (meshTopologyView != null) {
+            meshTopologyView.setRealPeerCount(connectedEndpoints.size());
+        }
     }
 
     private void sendLatestEmergency() {
@@ -840,6 +903,17 @@ public class NearbyActivity extends AppCompatActivity {
             packet.put("latitude", emergency.latitude == null ? JSONObject.NULL : emergency.latitude);
             packet.put("longitude", emergency.longitude == null ? JSONObject.NULL : emergency.longitude);
             packet.put("timestamp", emergency.timestamp);
+
+            PacketCryptoEngine.TelemetrySnapshot snapshot = PacketCryptoEngine.captureTelemetry(this);
+            MedicalProfileStore.MedicalProfile ice = new MedicalProfileStore(this).loadProfile();
+            packet.put("protocol", snapshot.protocol);
+            packet.put("ttl", snapshot.ttl);
+            packet.put("hopCount", snapshot.hopCount);
+            packet.put("batteryPercent", snapshot.batteryPercent);
+            packet.put("networkTransport", snapshot.networkTransport);
+            packet.put("sha256Signature", PacketCryptoEngine.computeSignature(emergency));
+            packet.put("bloodGroup", ice.bloodGroup);
+            packet.put("emergencyContact", ice.emergencyContact);
 
             byte[] bytes = packet.toString().getBytes(StandardCharsets.UTF_8);
 
