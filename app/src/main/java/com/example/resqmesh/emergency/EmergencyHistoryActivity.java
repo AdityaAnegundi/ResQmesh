@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -20,6 +21,7 @@ import com.example.resqmesh.R;
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.data.EmergencyRepository;
 import com.example.resqmesh.data.MedicalProfileStore;
+import com.example.resqmesh.security.IncidentPdfExporter;
 import com.example.resqmesh.security.PacketCryptoEngine;
 import com.example.resqmesh.ui.SignalBarsView;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -263,17 +265,22 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
         TextView tvSignatureBadge = sheetView.findViewById(R.id.tvSignatureBadge);
         TextView tvHopMeta = sheetView.findViewById(R.id.tvHopMeta);
         TextView tvTelemetryJson = sheetView.findViewById(R.id.tvTelemetryJson);
+        MaterialButton btnExportForensicPdf = sheetView.findViewById(R.id.btnExportForensicPdf);
         MaterialButton btnShareAuditLog = sheetView.findViewById(R.id.btnShareAuditLog);
         MaterialButton btnClosePacketSheet = sheetView.findViewById(R.id.btnClosePacketSheet);
 
         MedicalProfileStore.MedicalProfile ice = new MedicalProfileStore(this).loadProfile();
         String formattedJson;
+        String computedSig = PacketCryptoEngine.computeSignature(emergency);
         boolean verified = false;
         try {
             JSONObject packet = PacketCryptoEngine.buildTelemetryPacket(
                     this, emergency, ice.bloodGroup, ice.emergencyContact);
             String sig = packet.optString("sha256Signature", "");
-            verified = PacketCryptoEngine.verifySignature(emergency, sig);
+            if (!sig.isEmpty()) {
+                computedSig = sig;
+            }
+            verified = PacketCryptoEngine.verifySignature(emergency, computedSig);
             formattedJson = packet.toString(2);
             tvHopMeta.setText(String.format(
                     Locale.US,
@@ -297,6 +304,15 @@ public class EmergencyHistoryActivity extends AppCompatActivity {
         }
 
         tvTelemetryJson.setText(formattedJson);
+
+        final String finalSignature = computedSig;
+        btnExportForensicPdf.setOnClickListener(v -> {
+            try {
+                IncidentPdfExporter.exportAndShare(this, emergency, ice, finalSignature);
+            } catch (Exception e) {
+                Toast.makeText(this, "PDF export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
 
         final String auditShareBody = formattedJson;
         btnShareAuditLog.setOnClickListener(v -> {

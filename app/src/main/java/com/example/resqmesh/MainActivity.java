@@ -40,6 +40,8 @@ import com.example.resqmesh.data.MedicalProfileActivity;
 import com.example.resqmesh.data.MedicalProfileStore;
 import com.example.resqmesh.emergency.EmergencyHistoryActivity;
 import com.example.resqmesh.emergency.SOSActivity;
+import com.example.resqmesh.emergency.SafeWalkActivity;
+import com.example.resqmesh.geo.SafeZoneActivity;
 import com.example.resqmesh.nearby.NearbyActivity;
 import com.example.resqmesh.security.PacketCryptoEngine;
 import com.example.resqmesh.ui.SignalWaveformView;
@@ -132,6 +134,8 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         tvDashboardGpsBadge = findViewById(R.id.tvDashboardGpsBadge);
         tvDashboardGpsStatus = findViewById(R.id.tvDashboardGpsStatus);
 
+        View btnQuickSafeWalk = findViewById(R.id.btnQuickSafeWalk);
+        View btnQuickSafeZone = findViewById(R.id.btnQuickSafeZone);
         View btnQuickMedicalVault = findViewById(R.id.btnQuickMedicalVault);
         View btnQuickDiagnostics = findViewById(R.id.btnQuickDiagnostics);
         MaterialSwitch switchShakeSos = findViewById(R.id.switchShakeSos);
@@ -174,6 +178,12 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                 startActivity(new Intent(this, NearbyActivity.class)));
 
         cardNearbyGps.setOnClickListener(v -> openLocationTelemetry());
+
+        btnQuickSafeWalk.setOnClickListener(v ->
+                startActivity(new Intent(this, SafeWalkActivity.class)));
+
+        btnQuickSafeZone.setOnClickListener(v ->
+                startActivity(new Intent(this, SafeZoneActivity.class)));
 
         btnQuickMedicalVault.setOnClickListener(v ->
                 startActivity(new Intent(this, MedicalProfileActivity.class)));

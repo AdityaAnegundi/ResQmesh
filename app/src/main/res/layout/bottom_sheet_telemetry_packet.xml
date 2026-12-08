@@ -73,10 +73,22 @@
     </ScrollView>
 
     <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnShareAuditLog"
+        android:id="@+id/btnExportForensicPdf"
         android:layout_width="match_parent"
         android:layout_height="52dp"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="16dp"
+        android:text="Export Forensic PDF"
+        android:textColor="@color/text_ivory"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:backgroundTint="@color/accent_ruby"
+        app:cornerRadius="999dp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnShareAuditLog"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginTop="10dp"
         android:text="Share Audit Log"
         android:textColor="@color/bordeaux_mid"
         android:textSize="14sp"

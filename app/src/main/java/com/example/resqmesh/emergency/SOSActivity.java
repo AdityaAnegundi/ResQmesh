@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 public class SOSActivity extends AppCompatActivity {
 
     public static final String EXTRA_CATEGORY = "extra_emergency_category";
+    public static final String EXTRA_SAFE_WALK_TIMEOUT = "extra_safe_walk_timeout";
     private static final int LOCATION_PERMISSION_REQUEST = 1001;
 
     private ChipGroup cgEmergencyType;
@@ -124,6 +125,14 @@ public class SOSActivity extends AppCompatActivity {
         waveformSos.setActive(true);
 
         applyPreselectedCategory(getIntent());
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SAFE_WALK_TIMEOUT, false)) {
+            tvSosTimer.setText("TIMEOUT");
+            tvLocationStatus.setText("SAFE WALK ESCORT EXPIRED — TAP TRIGGER TO SEND SOS");
+            if (etEmergencyMessage.getText() == null || etEmergencyMessage.getText().toString().trim().isEmpty()) {
+                etEmergencyMessage.setText("SAFE_WALK_TIMEOUT: Escort countdown reached 00:00 without PIN cancellation.");
+            }
+            waveformSos.setEmergencyColor(true);
+        }
 
         btnSosBack.setOnClickListener(v -> finish());
         btnSosCircleTrigger.setOnClickListener(v -> toggleSosDispatch());

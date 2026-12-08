@@ -189,11 +189,48 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Quick Tools Row: ICE Medical ID + System Diagnostics + Shake-to-SOS -->
+                <!-- Quick Tools Rows: Safe Walk + Safe-Zone Compass + ICE Medical ID + System Diagnostics -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnQuickSafeWalk"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pill_soft_coral"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Safe Walk Escort"
+                        android:textColor="@color/accent_coral"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnQuickSafeZone"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pill_neutral_bordeaux"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Safe-Zone Compass"
+                        android:textColor="@color/accent_champagne"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
                     android:orientation="horizontal">
 
                     <TextView
@@ -202,7 +239,7 @@
                         android:layout_height="44dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_pill_soft_coral"
+                        android:background="@drawable/bg_pill_neutral_bordeaux"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"

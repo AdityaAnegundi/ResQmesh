@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_bordeaux_canvas"
+    android:orientation="vertical">
+
+    <!-- Luxury Header -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="8dp">
+
+        <ImageButton
+            android:id="@+id/btnSafeZoneBack"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:background="@drawable/bg_circle_icon_btn"
+            android:contentDescription="Back"
+            android:padding="11dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_ivory" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:text="Safe-Zone Compass"
+            android:textColor="@color/text_ivory"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </RelativeLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="24dp">
+
+            <TextView
+                android:id="@+id/tvSensorFusionBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_soft_coral"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp"
+                android:text="SENSOR FUSION READY"
+                android:textColor="@color/accent_champagne"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <com.example.resqmesh.ui.SafeZoneCompassView
+                android:id="@+id/safeZoneCompassView"
+                android:layout_width="232dp"
+                android:layout_height="232dp"
+                android:layout_marginTop="14dp" />
+
+            <TextView
+                android:id="@+id/tvSafeZoneDistance"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="sans-serif-light"
+                android:text="-- m"
+                android:textColor="@color/text_ivory"
+                android:textSize="38sp" />
+
+            <TextView
+                android:id="@+id/tvSafeZoneBearing"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="monospace"
+                android:text="TARGET: SELECT SAFE ZONE"
+                android:textColor="@color/accent_coral"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPinCurrentSafeZone"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:text="Pin Current Location as Safe Zone"
+                android:textColor="@color/bordeaux_mid"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/text_ivory"
+                app:cornerRadius="999dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="10dp"
+                android:text="CAMPUS SAFE ZONES"
+                android:textColor="@color/text_taupe"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/safeZoneListContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

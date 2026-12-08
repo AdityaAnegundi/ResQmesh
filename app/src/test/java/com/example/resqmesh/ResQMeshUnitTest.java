@@ -2,6 +2,8 @@ package com.example.resqmesh;
 
 import com.example.resqmesh.data.Emergency;
 import com.example.resqmesh.emergency.HardwareAlertController;
+import com.example.resqmesh.emergency.SafeWalkStore;
+import com.example.resqmesh.geo.GeoNavEngine;
 import com.example.resqmesh.security.PacketCryptoEngine;
 
 import org.junit.Test;
@@ -325,6 +327,71 @@ public class ResQMeshUnitTest {
         assertNotEquals(first, differentReceiver);
         assertNotEquals(first, differentEvent);
         assertEquals(36, first.length());
+    }
+
+    @Test
+    public void geoNavEngine_haversineDistance_isAccurate() {
+        assertEquals(0.0, GeoNavEngine.distanceMeters(28.6139, 77.2090, 28.6139, 77.2090), 0.001);
+
+        // 1 degree along a meridian at R = 6,371,000 m is ~111,194.93 m
+        double oneDegLatMeters = GeoNavEngine.distanceMeters(0.0, 0.0, 1.0, 0.0);
+        assertEquals(111194.93, oneDegLatMeters, 5.0);
+
+        // New York (40.7128, -74.0060) to Los Angeles (34.0522, -118.2437) ~ 3,935.7 km on spherical Earth
+        double nycToLa = GeoNavEngine.distanceMeters(40.7128, -74.0060, 34.0522, -118.2437);
+        assertTrue(nycToLa > 3_920_000.0 && nycToLa < 3_955_000.0);
+    }
+
+    @Test
+    public void geoNavEngine_initialBearing_isBoundedAndAccurate() {
+        double north = GeoNavEngine.initialBearingDegrees(0.0, 0.0, 1.0, 0.0);
+        double east = GeoNavEngine.initialBearingDegrees(0.0, 0.0, 0.0, 1.0);
+        double south = GeoNavEngine.initialBearingDegrees(1.0, 0.0, 0.0, 0.0);
+        double west = GeoNavEngine.initialBearingDegrees(0.0, 1.0, 0.0, 0.0);
+
+        assertEquals(0.0, north, 0.1);
+        assertEquals(90.0, east, 0.1);
+        assertEquals(180.0, south, 0.1);
+        assertEquals(270.0, west, 0.1);
+
+        for (double bearing : new double[]{north, east, south, west}) {
+            assertTrue(bearing >= 0.0 && bearing < 360.0);
+        }
+        assertEquals("N", GeoNavEngine.cardinalDirection(north));
+        assertEquals("E", GeoNavEngine.cardinalDirection(east));
+        assertEquals("S", GeoNavEngine.cardinalDirection(south));
+        assertEquals("W", GeoNavEngine.cardinalDirection(west));
+    }
+
+    @Test
+    public void safeWalkStore_pinEvaluation_distinguishesSafeDuressAndInvalid() {
+        assertEquals(
+                SafeWalkStore.PinResult.SAFE_PIN,
+                SafeWalkStore.evaluatePin("1234", "1234", "9999")
+        );
+        assertEquals(
+                SafeWalkStore.PinResult.DURESS_PIN,
+                SafeWalkStore.evaluatePin("9999", "1234", "9999")
+        );
+        assertEquals(
+                SafeWalkStore.PinResult.INVALID_PIN,
+                SafeWalkStore.evaluatePin("0000", "1234", "9999")
+        );
+        assertEquals(
+                SafeWalkStore.PinResult.INVALID_PIN,
+                SafeWalkStore.evaluatePin("123", "1234", "9999")
+        );
+        assertEquals(
+                SafeWalkStore.PinResult.INVALID_PIN,
+                SafeWalkStore.evaluatePin("", "1234", "9999")
+        );
+        assertEquals(
+                SafeWalkStore.PinResult.INVALID_PIN,
+                SafeWalkStore.evaluatePin(null, "1234", "9999")
+        );
+        assertTrue(SafeWalkStore.isValidFourDigitPin("1234"));
+        assertFalse(SafeWalkStore.isValidFourDigitPin("12a4"));
+        assertFalse(SafeWalkStore.isValidFourDigitPin("12345"));
     }
 
     private static String computeLocalDuplicateId(String senderUid, String eventId, String receiverUid) {
